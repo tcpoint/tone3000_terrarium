@@ -1,28 +1,11 @@
 name: App
 
-# Builds the companion web app on every change and publishes it to GitHub
-# Pages, which is the origin tone3000.com proxies for
-# https://www.tone3000.com/diy-pedal/app (a rewrite in the site's next.config).
-#
-# The build is made for that URL (Vite base /diy-pedal/app/), so the Pages
-# site is not meant to be browsed directly: its root redirects to the live
-# page. Pull requests only build, to catch type and bundling errors.
-#
-# The build also ships the prebuilt firmware for the app's "Install firmware"
-# dialog: `npm run firmware` copies t3k_pedal.bin from the latest GitHub release
-# and the Daisy bootloader from the libDaisy submodule into the site (a browser
-# cannot fetch release assets itself, they are served without CORS headers).
-# The Firmware workflow dispatches this one after attaching a release binary,
-# so the app picks up each new release.
-#
-# Secret T3K_PUBLISHABLE_KEY in the "Pages" environment: a TONE3000 publishable
-# key (t3k_pub_..., Settings > API Keys) with https://www.tone3000.com/diy-pedal/app
-# registered as a redirect URI. Environment secrets are only visible to jobs
-# that declare the environment, hence `environment: Pages` on the build job.
-# The deploy job uses github-pages, the environment Pages itself deploys to.
+# The inherited web app still targets the upstream four-preset pedal. Check
+# that it compiles, but do not deploy it or stage firmware releases for this
+# Terrarium fork until its 16-preset UI has been ported.
 on:
   push:
-    branches: [main, t3k-pedal]
+    branches: [main]
     paths: [app/**, .github/workflows/app.yml]
   pull_request:
     paths: [app/**, .github/workflows/app.yml]
@@ -30,21 +13,11 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
-env:
-  APP_URL: https://www.tone3000.com/diy-pedal/app
 
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    environment: Pages
     defaults:
       run:
         working-directory: app
@@ -58,54 +31,4 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - run: npm ci
-
-      # libDaisy only, for its bootloader binary (core/dsy_bootloader_*.bin).
-      - name: Check out libDaisy
-        working-directory: ${{ github.workspace }}
-        run: git submodule update --init --depth 1 libDaisy
-
-      - name: Stage release firmware
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: npm run firmware
-
-      - name: Build
-        env:
-          VITE_PUBLISHABLE_KEY: ${{ secrets.T3K_PUBLISHABLE_KEY }}
-        run: |
-          if [ -z "$VITE_PUBLISHABLE_KEY" ]; then
-            echo "::error::Secret T3K_PUBLISHABLE_KEY is not set in the Pages environment (Settings > Environments > Pages)."
-            exit 1
-          fi
-          npm run build
-
-      # Pages serves the artifact at /<repo>/, so the app goes in app/ and the
-      # root points at the real URL.
-      - name: Stage Pages site
-        run: |
-          mkdir -p site/app
-          cp -R dist/. site/app/
-          cat > site/index.html <<EOF
-          <!doctype html>
-          <meta charset="utf-8">
-          <meta http-equiv="refresh" content="0; url=${APP_URL}">
-          <title>TONE3000 DIY Pedal</title>
-          <a href="${APP_URL}">${APP_URL}</a>
-          EOF
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: app/site
-
-  deploy:
-    name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ env.APP_URL }}
-    steps:
-      - uses: actions/configure-pages@v5
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - run: npm run build

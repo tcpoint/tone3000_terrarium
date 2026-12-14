@@ -56,36 +56,21 @@ to update.
 cd app
 cp env.example .env   # fill in VITE_PUBLISHABLE_KEY
 npm install
-npm run firmware      # optional: stage the release firmware for "Install firmware"
 npm run dev           # http://localhost:3001
 ```
 
-`npm run firmware` (`scripts/fetch-firmware.mjs`) downloads `t3k_pedal.bin` from the
-latest GitHub release (`FIRMWARE_TAG=v1.2.0` for another one), copies the Daisy
-bootloader from the `libDaisy` submodule, and writes both with a `firmware.json`
-manifest (version, sizes, SHA-256) to `public/firmware/`, which is not committed.
-Without it the app runs but has no **Install firmware** button.
+The inherited `npm run firmware` script expects a tagged firmware release and
+stages it for the app's **Install firmware** button. This fork has no release
+yet, and the app is not adapted for Terrarium flashing. Leave that step out
+when running it locally.
 
 ## Deploying
 
-The app lives at <https://www.tone3000.com/diy-pedal/app>. It is a static build:
-`.github/workflows/app.yml` builds `app/` on every push that touches it and publishes
-`dist/` to this repo's GitHub Pages under `app/`, and the TONE3000 site
-(`next.config.mjs` `rewrites()`) proxies `/diy-pedal/app/*` to that Pages origin. The
-two deploy independently; changing the app never requires a site deploy.
-
-Production builds use `base: '/diy-pedal/app/'` (see `vite.config.ts`, override with
-`VITE_BASE`), and the OAuth redirect URI defaults to the page's own URL, so the build
-needs only `VITE_PUBLISHABLE_KEY`. The workflow reads it from the `T3K_PUBLISHABLE_KEY`
-secret in the repo's "Pages" environment; that key must have
-`https://www.tone3000.com/diy-pedal/app` registered as a redirect URI. One-time setup:
-repo Settings > Pages > Source: GitHub Actions.
-
-The workflow runs `npm run firmware` before the build, so every deploy ships the latest
-release's firmware under `firmware/` on the app's own origin (GitHub serves release
-assets without CORS headers, so the browser cannot fetch them from the release). When
-`.github/workflows/firmware.yml` attaches the binary to a new `v*` release it dispatches
-this workflow, and the app offers the new version a few minutes later.
+This Terrarium fork's `.github/workflows/app.yml` runs `npm ci` and
+`npm run build` as a compile check. It does not deploy to GitHub Pages or
+stage firmware because the UI still builds four-preset banks. The hosted
+[TONE3000 app](https://www.tone3000.com/diy-pedal/app) is the upstream version,
+not this fork.
 
 ## Flashing
 

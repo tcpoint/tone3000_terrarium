@@ -3,8 +3,10 @@
 **tone3000_terrarium** is [tcpoint](https://github.com/tcpoint)'s Terrarium
 adaptation of the [TONE3000 × Daisy DIY Pedal](https://github.com/tone-3000/t3k-diy-pedal).
 It runs [NAM A2-Lite](https://www.tone3000.com/blog/introducing-neural-amp-modeler-nam-architecture-2-a2)
-captures on a Daisy Seed3 in a PedalPCB Terrarium, with 16 switch-selected presets,
-one NAM per preset, and an optional cabinet IR. The intended GitHub repository is
+captures on a Daisy Seed3 in a
+[PedalPCB Terrarium PCB](https://www.pedalpcb.com/product/pcb351/), with
+16 switch-selected presets, one NAM per preset, and an optional cabinet IR.
+The GitHub repository is
 [`tcpoint/tone3000_terrarium`](https://github.com/tcpoint/tone3000_terrarium).
 
 The inherited `hardware/` files, images, web app, and kit links below describe
