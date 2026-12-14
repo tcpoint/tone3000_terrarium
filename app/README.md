@@ -1,9 +1,15 @@
-# TONE3000 DIY Pedal Loader
+# Upstream TONE3000 DIY Pedal Loader
 
 Companion web app for the TONE3000 × Daisy DIY Pedal (T3K Pedal). It loads NAM
 captures and cab IRs from [TONE3000](https://www.tone3000.com) onto the pedal's
 four presets over USB. It also installs the prebuilt firmware, so building a pedal
 needs no toolchain.
+
+This app is inherited by **tone3000_terrarium** and has not been ported to its
+16-preset, single-NAM layout. **Flash to pedal** here builds a four-preset bank,
+and **Install firmware** uses the upstream release. For the Terrarium, use the
+[command line tools](../docs/terrarium-cli.md). The deployment notes below
+describe the upstream TONE3000 site.
 
 ## Flow
 

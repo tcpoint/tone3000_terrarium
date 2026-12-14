@@ -1,31 +1,89 @@
-# TONE3000 × Daisy DIY Pedal
+# tone3000_terrarium
 
-The TONE3000 × Daisy DIY Pedal Kit is an open source guitar and bass pedal that runs
-[Neural Amp Modeler A2](https://www.tone3000.com/blog/introducing-neural-amp-modeler-nam-architecture-2-a2)
-captures on an [Electrosmith Daisy Seed3](https://daisy.audio/TONE3000). This repository holds everything in the
-kit: the firmware, the companion web app that loads presets from [TONE3000](https://www.tone3000.com), and the
-hardware (schematic, PCB, enclosure, BOM, 3D models). The step-by-step
-[build guide](https://www.tone3000.com/guides/diy-pedal) walks through parts, soldering, enclosure, flashing and
-loading presets.
+**tone3000_terrarium** is [tcpoint](https://github.com/tcpoint)'s Terrarium
+adaptation of the [TONE3000 × Daisy DIY Pedal](https://github.com/tone-3000/t3k-diy-pedal).
+It runs [NAM A2-Lite](https://www.tone3000.com/blog/introducing-neural-amp-modeler-nam-architecture-2-a2)
+captures on a Daisy Seed3 in a PedalPCB Terrarium, with 16 switch-selected presets,
+one NAM per preset, and an optional cabinet IR. The intended GitHub repository is
+[`tcpoint/tone3000_terrarium`](https://github.com/tcpoint/tone3000_terrarium).
+
+The inherited `hardware/` files, images, web app, and kit links below describe
+the upstream pedal. The Terrarium wiring and controls are described in this
+project's [Terrarium section](#terrarium-version); the web app has not yet been
+adapted for its 16 presets.
 
 ![TONE3000 DIY Pedal and PCB (render)](docs/images/hero.jpg)
 
 - **Release video** with Death By Audio: [watch on YouTube](https://www.youtube.com/watch?v=Rrxt4IpQ4Ic)
 - **Announcement:** [Introducing the TONE3000 × Daisy DIY Pedal Kit](https://www.tone3000.com/blog/tone3000-daisy-diy-pedal-kit)
 - **Build guide:** [tone3000.com/guides/diy-pedal](https://www.tone3000.com/guides/diy-pedal)
-- **Companion app:** [tone3000.com/diy-pedal/app](https://www.tone3000.com/diy-pedal/app)
+- **Upstream companion app (four presets):** [tone3000.com/diy-pedal/app](https://www.tone3000.com/diy-pedal/app)
 - **Daisy Seed3:** [daisy.audio/TONE3000](https://daisy.audio/TONE3000)
 - **Parts kit:** [Tayda Electronics](https://www.taydaelectronics.com/tone3000-diy-guitar-pedal-kit.html)
 
-Each of the four presets on the rotary selector is a one- or two-block chain:
+Terrarium signal chain: input → noise gate → INPUT level → calibrated A2-Lite
+NAM → optional cabinet IR → three-band EQ → OUTPUT level. Bypass is a clean
+digital pass-through. See [Gain staging](#gain-staging).
 
-- **Block 1** — a NAM [**A2-Lite**](https://www.tone3000.com/guides/nam-a2-the-complete-guide) capture
-- **Block 2** — another A2-Lite capture (a drive pedal into an amp, a preamp into a power amp) **or** a
-  [cabinet IR](https://www.tone3000.com/guides/impulse-responses)
+## Terrarium version
 
-Signal chain: input → noise gate → INPUT level → [input calibration] NAM [hand-off | loudness normalize]
-→ ([input calibration] NAM 2 [loudness normalize] | cab IR, unity in-band) → 3-band EQ → OUTPUT level.
-Bypass is a clean digital pass-through. See [Gain staging](#gain-staging).
+The `terrarium.h` port uses the six Terrarium pots as INPUT,
+OUTPUT, GATE (top row) and BASS, MID, TREBLE (bottom row), left to right.
+The four toggle switches select one of 16 presets as binary bits 8, 4, 2, 1
+(all unpressed = slot 1; all pressed = slot 16). Footswitch 1 bypasses the
+effect. Each preset runs **one A2-Lite NAM** and optionally a cabinet IR.
+Footswitch 2 toggles the selected preset's IR, which starts enabled. LED 1
+shows effect/bypass state. LED 2 shows when an IR is loaded and enabled, and
+blinks when the input or output approaches clipping (≥ 0.98 full scale).
+
+The 16 captures used for the original pedal setup and their source ZIP members
+are listed in [`tones/terrarium-16.json`](tones/terrarium-16.json). Downloaded
+captures and the compiled preset bank are kept locally; they are not included
+in this repository. The existing v2 bank format and `pack_models.py` support
+16 entries. The web companion app still builds four entries, so using it to
+flash presets would replace a 16-slot bank.
+
+| SW1–SW4 | Slot | Capture | Cab IR |
+| --- | ---: | --- | --- |
+| 0000 | 1 | Fender Super Reverb | Built in |
+| 0001 | 2 | Marshall JCM800 V30 | Built in |
+| 0010 | 3 | Matchless HC-30 EF86 | Built in |
+| 0011 | 4 | Mesa Dual Rectifier OD808 | Built in |
+| 0100 | 5 | Vox AC30 Top Boost | Built in |
+| 0101 | 6 | Two-Rock SSS | Built in |
+| 0110 | 7 | Soldano SLO-100 | Built in |
+| 0111 | 8 | Diezel VH4 III | Built in |
+| 1000 | 9 | Friedman Brit50 HG | Built in |
+| 1001 | 10 | Friedman Brit50 Plexi | Built in |
+| 1010 | 11 | 5150 Stealth Blue | Built in |
+| 1011 | 12 | Peavey 5150 Mesa | Built in |
+| 1100 | 13 | Randall Satan 50 | Built in |
+| 1101 | 14 | ENGL Powerball II | Built in |
+| 1110 | 15 | Friedman Smallbox BE | Orange V30 IR |
+| 1111 | 16 | Marshall JTM50 | G12-65 IR |
+
+To replace one slot from the command line, start with a local copy of the
+16-slot bank image you last flashed. `swap_preset.py` copies the other 15 slots
+and writes a new 16-slot
+bank. The source file is never overwritten. A `.nam` is converted to A2-Lite;
+this uses the web app's converter with Node.js 22.6+ (or `nam2namb` if installed).
+`.namb` is accepted directly. With no IR option, the replacement has no separate
+IR. Use `--ir cab.wav` for a new cab or `--keep-ir` to retain that slot's cab.
+
+```bash
+python3 swap_preset.py current-bank.bin 3 "New amp" new-amp.nam \
+  -o tones/my-16-presets.bin
+python3 pack_models.py --list tones/my-16-presets.bin
+python3 swap_preset.py current-bank.bin 15 "New head" head.nam \
+  --keep-ir -o tones/my-head-bank.bin --flash --port /dev/ttyACM0
+```
+
+`--flash` writes the new bank at `0x90600000`; firmware is stored separately.
+For later swaps, use the latest output bank as the input. The tool requires an
+existing 16-slot bank file because the pedal's serial command reports only
+names and model IDs, not the complete NAM and IR data.
+See the [Terrarium command line guide](docs/terrarium-cli.md) for setup,
+single-slot swaps, full-bank builds, flashing, and verification.
 
 Inference uses the A2-Lite Cortex-M7 engine from [tone-3000/embedded](https://github.com/tone-3000/embedded)
 (a git submodule at `embedded/`, pinned to a release): dependency-free C with generated Thumb-2/FPv5 kernels for
@@ -42,11 +100,11 @@ NeuralAmpModelerCore's at float32 rounding level (max abs error 2.4e-7, ESR −1
 | `embedded/` | A2-Lite engine and `.namb` reader (submodule) |
 | `daisyConvol/` | VZtec's partitioned convolver for cab IRs (submodule, pinned to v0.1.0) |
 | `app/` | Companion web app, built on the [TONE3000 API](https://www.tone3000.com/api): TONE3000 login, preset builder, WebUSB flashing — see [`app/README.md`](app/README.md) |
-| `pack_models.py`, `convert_ir.py`, `pydfu.py` | Command-line preset bank builder and flasher |
+| `swap_preset.py`, `pack_models.py`, `convert_ir.py`, `pydfu.py` | Command-line preset tools and flasher |
 | `hardware/` | KiCad project, Gerbers, BOM, enclosure drill/print files, 3D models, renders — see [`hardware/README.md`](hardware/README.md) |
 | `docs/images/` | Images used in this README |
 
-## Hardware
+## Upstream kit hardware
 
 The `hardware/` directory has everything to build the pedal: the KiCad project and Gerbers, the bill of materials
 with Tayda and Electrosmith links, the 1590XX enclosure drill template and faceplate artwork, 3D models of the pedal
@@ -68,7 +126,10 @@ Off-board wiring is fourteen wires (jacks, DC, footswitch, rotary); pads are lab
 
 ![Wiring](docs/images/wiring.jpg)
 
-## Controls
+## Upstream kit controls
+
+The table below describes the inherited TONE3000 kit hardware. For the
+Terrarium's controls and switch order, see [Terrarium version](#terrarium-version).
 
 | Control | Function |
 | --- | --- |
@@ -84,10 +145,15 @@ Off-board wiring is fourteen wires (jacks, DC, footswitch, rotary); pads are lab
 
 ## Gain staging
 
-The pedal gain-stages each preset the way the [TONE3000 plugin](https://www.tone3000.com/guides/tone3000-plugin)
+The firmware gain-stages each preset the way the [TONE3000 plugin](https://www.tone3000.com/guides/tone3000-plugin)
 does, except that the plugin's *Calibration* setting is a constant here: the whole analog path is known.
+The two-NAM hand-off described below applies to the upstream mode; this
+Terrarium version runs one NAM per preset.
 
-**Input calibration.** A capture with [calibration data](https://www.tone3000.com/guides/nam-calibration) stores
+**Input calibration.** The `+2.2 dBu` reference below comes from the upstream
+kit hardware. The Terrarium's analog input level has not been measured against
+that reference, so its absolute model drive may differ.
+A capture with [calibration data](https://www.tone3000.com/guides/nam-calibration) stores
 the level its creator hit the gear with (`input_level_dbu`: the dBu at the gear for 0 dBFS). The pedal's own
 figure is **+2.2 dBu**: with RV7 fully up, the input jack feeds a unity buffer straight into the Daisy Seed3's
 converter (TI TAC5242, single-ended, 1.0 Vrms full scale), so 0 dBFS = 1.0 Vrms = +2.2 dBu at the jack. Each NAM
@@ -115,7 +181,7 @@ Both converters (the app and `pack_models.py` / `nam2namb`) take a capture's met
 `.nam` file, which is where TONE3000 writes loudness and the calibration levels (per-submodel metadata is
 deprecated and ignored). A `make LOGGING=1` build prints every staging decision at preset load.
 
-Analog headroom note: the TL072 input buffer runs from the pedal's single +5 V rail and clips at roughly ±1 V peak
+Upstream hardware headroom note: the TL072 input buffer runs from the original pedal's single +5 V rail and clips at roughly ±1 V peak
 (≈ −1 dBu), about 3 dB below converter full scale. RV7 sits after the buffer, so it protects the converter, not
 the buffer; a very hot signal (active pickups, a boost in front) can clip the analog stage before the PWR LED
 flashes.
@@ -141,17 +207,17 @@ tables live in DTCM, its stage-1 spectra and delay line (60 KB) in AXI SRAM.
 
 ## Building the firmware
 
-Prebuilt `t3k_pedal.bin` releases are the normal route (see
-[Flash the Firmware](https://www.tone3000.com/guides/diy-pedal#install-the-firmware) in the build guide); the
-[Firmware workflow](.github/workflows/firmware.yml) builds every push and attaches the binary to each `v*` tag's
-[GitHub release](https://github.com/tone-3000/t3k-diy-pedal/releases). To build from source you need a complete
+Build this Terrarium firmware from this checkout. The upstream release binaries
+target the upstream kit. To build from source you need a complete
 `arm-none-eabi` toolchain — [DaisyToolchain](https://github.com/electro-smith/DaisyToolchain) or the
 [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) — plus `dfu-util` and
 `python3` with `pyserial`.
 
+Once the new repository is published, clone it with its submodules:
+
 ```bash
-git clone --recurse-submodules https://github.com/tone-3000/t3k-diy-pedal
-cd t3k-diy-pedal
+git clone --recurse-submodules https://github.com/tcpoint/tone3000_terrarium.git
+cd tone3000_terrarium
 make
 ```
 
@@ -176,9 +242,8 @@ the two above.
 
 The firmware is a `BOOT_QSPI` application, so the Daisy bootloader must be installed first.
 
-**Without building:** open the [companion app](https://www.tone3000.com/diy-pedal/app) in Chrome or Edge and use
-**Install firmware**. It writes the Daisy bootloader to a new Seed and then the latest release's `t3k_pedal.bin`,
-over USB, and updates a pedal that is already running. See [`app/README.md`](app/README.md#installing-firmware).
+The [upstream companion app](https://www.tone3000.com/diy-pedal/app) installs
+upstream firmware, so use this project's build for the Terrarium.
 
 **From source:**
 
@@ -195,14 +260,14 @@ command over USB serial and the pedal reboots into the bootloader by itself. The
 Presets live in a separate QSPI flash region at `0x90600000`, independent of the firmware: reflash the bank to
 change tones, never the firmware.
 
-**[Companion app](https://www.tone3000.com/diy-pedal/app)** (`app/`, Chrome or Edge): sign in with your TONE3000
-account, pick a tone for each block from the library, preview it in the browser, then click **Flash to pedal**,
-**Send DFU trigger** and **Connect and flash**. The app converts each
-`.nam` to `.namb`, packs the four presets and writes the bank over WebUSB. **Sync from pedal** reads the presets
-back off a plugged-in pedal (the bank stores each block's TONE3000 model id), and the app remembers your presets in
-the browser between visits. See [`app/README.md`](app/README.md).
+For this Terrarium version, use [`swap_preset.py`](docs/terrarium-cli.md)
+to change one of the 16 slots or `pack_models.py` to build a complete 16-slot
+bank. The [command line guide](docs/terrarium-cli.md) covers setup, flashing,
+and verification. The inherited [web app](app/README.md) still builds four
+presets and would replace the 16-slot bank if used to flash it.
 
-**Command line** (`pack_models.py`): same bank format, for scripting.
+`pack_models.py` also supports the upstream pedal's four-preset and two-NAM
+formats. Its general syntax is:
 
 ```bash
 pip install pyusb pyserial
@@ -213,6 +278,9 @@ python3 pack_models.py --flash --port /dev/cu.usbmodemXXXX \
 python3 pack_models.py --list model_bank.bin
 python3 pack_models.py --dump --port /dev/cu.usbmodemXXXX   # what's on the pedal right now
 ```
+
+For the Terrarium, supply exactly 16 entries and use one NAM per entry; the
+three-entry command above only illustrates the packer's argument format.
 
 Each argument is `NAME:NAM[:NAM2|IR]`; the second block is a capture (`.nam`/`.namb`) or an IR (`.wav`), told
 apart by extension. A file may carry its TONE3000 model id as `path@ID`; the id is stored in the bank so the app's
@@ -261,12 +329,14 @@ Both work in LOGGING and non-LOGGING builds.
 | `no preset bank at 0x90600000` / `preset is empty` | No presets loaded yet, or the rotary points at an empty slot | Load presets with the app or `pack_models.py`; check the rotary wiring |
 | `libDaisy not found at libDaisy` / `fatal error: nam_a2lite.h: No such file` | Submodules not checked out | `git submodule update --init --recursive` |
 | `make program-dfu` fails with "No DFU capable USB device" | Pedal not in bootloader mode | Tap RESET then BOOT while the LED breathes, or use `PORT=` |
-| PWR LED flashes constantly | Input clipping | Lower INPUT, or back off the internal trimmer RV7 for hot pickups |
+| LED 2 blinks while playing | Input or output approaching clipping | Lower INPUT or OUTPUT; for a hot guitar signal, check the Terrarium's analog input level |
 
-## About
+## About and upstream credit
 
-The TONE3000 × Daisy DIY Pedal is a [TONE3000](https://www.tone3000.com) project: firmware, companion app, circuit,
-PCB and enclosure. The firmware grew out of our work on
+**tone3000_terrarium** adapts the open-source
+[TONE3000 × Daisy DIY Pedal](https://github.com/tone-3000/t3k-diy-pedal)
+for the PedalPCB Terrarium. The original kit's firmware, companion app, circuit,
+PCB and enclosure are a [TONE3000](https://www.tone3000.com) project. Its firmware grew out of work on
 [running NAM on embedded hardware](https://www.tone3000.com/blog/running-nam-on-embedded-hardware) and the A2
 architecture. [Daisy Audio](https://daisy.audio/TONE3000) makes the Daisy Seed3 and
 [Tayda Electronics](https://www.taydaelectronics.com/tone3000-diy-guitar-pedal-kit.html) bundles the kit. The
@@ -279,7 +349,7 @@ or warranty these pedals, and build support happens in the community (see
 
 - [TONE3000 Discord](https://discord.gg/wEV8uEWDnb): build questions; include photos of both sides of the board
 - [Daisy forum](https://forum.electro-smith.com): Daisy Seed3, bootloader and USB questions
-- [GitHub issues](https://github.com/tone-3000/t3k-diy-pedal/issues): firmware, app and hardware file bugs
+- [Upstream GitHub issues](https://github.com/tone-3000/t3k-diy-pedal/issues): original kit firmware, app and hardware
 - [Tayda Electronics](https://www.taydaelectronics.com/tone3000-diy-guitar-pedal-kit.html): kit, parts and shipping
   questions
 

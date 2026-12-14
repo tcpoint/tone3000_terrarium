@@ -1,5 +1,10 @@
 # TONE3000 DIY Pedal — hardware
 
+These are the upstream TONE3000 kit hardware files inherited by
+**tone3000_terrarium**. The Terrarium version uses a PedalPCB Terrarium board;
+see the [Terrarium controls](../README.md#terrarium-version) for this project's
+wiring and switch layout.
+
 Everything needed to make the pedal: the KiCad project and Gerbers, the bill of materials, the 1590XX enclosure
 drill template and faceplate artwork, 3D models of the finished pedal and board, and the renders used in the
 [build guide](https://www.tone3000.com/guides/diy-pedal) and the README.

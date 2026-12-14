@@ -6,3 +6,8 @@ hardware/enclosure/cad/enclosure.glb
 hardware/3d/board-full.glb
 hardware/renders/out/
 __pycache__/
+.venv/
+
+# Downloaded captures, IR packs, and local binary images stay on this machine.
+tones/*
+!tones/terrarium-16.json
