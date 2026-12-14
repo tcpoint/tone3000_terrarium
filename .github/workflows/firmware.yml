@@ -2,7 +2,7 @@ name: Firmware
 
 # Builds the firmware on every push and pull request. On a release tag
 # (v1.0.0, ...) the release build's t3k_pedal.bin is attached to the GitHub
-# release. The inherited four-preset web app is not deployed by this fork.
+# release. The Terrarium web app is not deployed by this fork yet.
 on:
   push:
     branches: [main, t3k-pedal]

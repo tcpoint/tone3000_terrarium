@@ -1,8 +1,7 @@
 name: App
 
-# The inherited web app still targets the upstream four-preset pedal. Check
-# that it compiles, but do not deploy it or stage firmware releases for this
-# Terrarium fork until its 16-preset UI has been ported.
+# Compile-check the Terrarium web UI. It is not deployed or bundled with a
+# firmware release yet; the hosted TONE3000 app is still the upstream version.
 on:
   push:
     branches: [main]

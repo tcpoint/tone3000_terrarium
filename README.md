@@ -9,16 +9,17 @@ captures on a Daisy Seed3 in a
 The GitHub repository is
 [`tcpoint/tone3000_terrarium`](https://github.com/tcpoint/tone3000_terrarium).
 
-The inherited `hardware/` files, images, web app, and kit links below describe
-the upstream pedal. The Terrarium wiring and controls are described in this
-project's [Terrarium section](#terrarium-version); the web app has not yet been
-adapted for its 16 presets.
+The inherited `hardware/` files, images, and kit links below describe the
+upstream pedal. The Terrarium wiring and controls are described in this
+project's [Terrarium section](#terrarium-version). The local web app now edits
+16-slot banks using files on your computer.
 
 ![TONE3000 DIY Pedal and PCB (render)](docs/images/hero.jpg)
 
 - **Release video** with Death By Audio: [watch on YouTube](https://www.youtube.com/watch?v=Rrxt4IpQ4Ic)
 - **Announcement:** [Introducing the TONE3000 × Daisy DIY Pedal Kit](https://www.tone3000.com/blog/tone3000-daisy-diy-pedal-kit)
 - **Build guide:** [tone3000.com/guides/diy-pedal](https://www.tone3000.com/guides/diy-pedal)
+- **Terrarium web editor:** [local setup and use](app/README.md)
 - **Upstream companion app (four presets):** [tone3000.com/diy-pedal/app](https://www.tone3000.com/diy-pedal/app)
 - **Daisy Seed3:** [daisy.audio/TONE3000](https://daisy.audio/TONE3000)
 - **Parts kit:** [Tayda Electronics](https://www.taydaelectronics.com/tone3000-diy-guitar-pedal-kit.html)
@@ -42,8 +43,8 @@ The 16 captures used for the original pedal setup and their source ZIP members
 are listed in [`tones/terrarium-16.json`](tones/terrarium-16.json). Downloaded
 captures and the compiled preset bank are kept locally; they are not included
 in this repository. The existing v2 bank format and `pack_models.py` support
-16 entries. The web companion app still builds four entries, so using it to
-flash presets would replace a 16-slot bank.
+16 entries. This fork's web app also supports 16 entries; the hosted upstream
+app still builds four and would replace a 16-slot bank.
 
 | SW1–SW4 | Slot | Capture | Cab IR |
 | --- | ---: | --- | --- |
@@ -66,8 +67,7 @@ flash presets would replace a 16-slot bank.
 
 To replace one slot from the command line, start with a local copy of the
 16-slot bank image you last flashed. `swap_preset.py` copies the other 15 slots
-and writes a new 16-slot
-bank. The source file is never overwritten. A `.nam` is converted to A2-Lite;
+and writes a new bank. The source file is never overwritten. A `.nam` is converted to A2-Lite;
 this uses the web app's converter with Node.js 22.6+ (or `nam2namb` if installed).
 `.namb` is accepted directly. With no IR option, the replacement has no separate
 IR. Use `--ir cab.wav` for a new cab or `--keep-ir` to retain that slot's cab.
@@ -101,7 +101,7 @@ NeuralAmpModelerCore's at float32 rounding level (max abs error 2.4e-7, ESR −1
 | `libDaisy/` | Electrosmith libDaisy (submodule, pinned to a release) |
 | `embedded/` | A2-Lite engine and `.namb` reader (submodule) |
 | `daisyConvol/` | VZtec's partitioned convolver for cab IRs (submodule, pinned to v0.1.0) |
-| `app/` | Companion web app, built on the [TONE3000 API](https://www.tone3000.com/api): TONE3000 login, preset builder, WebUSB flashing — see [`app/README.md`](app/README.md) |
+| `app/` | Local-file Terrarium bank editor with 16 slots and WebUSB flashing — see [`app/README.md`](app/README.md) |
 | `swap_preset.py`, `pack_models.py`, `convert_ir.py`, `pydfu.py` | Command-line preset tools and flasher |
 | `hardware/` | KiCad project, Gerbers, BOM, enclosure drill/print files, 3D models, renders — see [`hardware/README.md`](hardware/README.md) |
 | `docs/images/` | Images used in this README |
@@ -262,11 +262,13 @@ command over USB serial and the pedal reboots into the bootloader by itself. The
 Presets live in a separate QSPI flash region at `0x90600000`, independent of the firmware: reflash the bank to
 change tones, never the firmware.
 
-For this Terrarium version, use [`swap_preset.py`](docs/terrarium-cli.md)
-to change one of the 16 slots or `pack_models.py` to build a complete 16-slot
-bank. The [command line guide](docs/terrarium-cli.md) covers setup, flashing,
-and verification. The inherited [web app](app/README.md) still builds four
-presets and would replace the 16-slot bank if used to flash it.
+For this Terrarium version, use the local [web app](app/README.md) to import a
+16-slot bank, edit one slot, and download or flash the rebuilt image. Run it
+with `cd app && npm ci && npm run dev`, then open `http://localhost:3001` in
+Chrome or Edge. It currently accepts local `.nam`, `.namb`, and cab IR `.wav`
+files; TONE3000 library selection is a later step. The hosted upstream app
+still builds four presets. The [command line guide](docs/terrarium-cli.md)
+covers `swap_preset.py` and `pack_models.py` as alternatives.
 
 `pack_models.py` also supports the upstream pedal's four-preset and two-NAM
 formats. Its general syntax is:

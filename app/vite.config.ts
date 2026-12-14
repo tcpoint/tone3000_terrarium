@@ -1,11 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// On tone3000.com the app is served at /diy-pedal/app (the site rewrites that
-// path to the GitHub Pages build, see .github/workflows/app.yml). Locally it
-// runs at the root. VITE_BASE sets the public path accordingly.
+// A relative production base lets this fork's static build run under any
+// subpath (including GitHub Pages). VITE_BASE can override it for deployment.
 export default defineConfig(({ mode }) => ({
-  base: process.env.VITE_BASE ?? (mode === 'production' ? '/diy-pedal/app/' : '/'),
+  base: process.env.VITE_BASE ?? (mode === 'production' ? './' : '/'),
   plugins: [react()],
   // The player locates its AudioWorklet and wasm via `new URL(..., import.meta.url)`.
   // Pre-bundling would move the module to .vite/deps and break those paths in dev.
