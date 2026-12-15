@@ -267,9 +267,15 @@ For this Terrarium version, use the local [web app](app/README.md) to import a
 with `cd app && npm ci && npm run dev`, then open `http://localhost:3001` in
 Chrome or Edge. It accepts local `.nam`, `.namb`, and cab IR `.wav` files,
 including those stored in ZIP archives. It also selects A2 captures and IRs
-through the TONE3000 picker after you configure a publishable key. The hosted upstream app
-still builds four presets. The [command line guide](docs/terrarium-cli.md)
+through the TONE3000 picker after you configure a publishable key. The hosted
+upstream app still builds four presets. The [command line guide](docs/terrarium-cli.md)
 covers `swap_preset.py` and `pack_models.py` as alternatives.
+
+To browse TONE3000 from the editor, create a **publishable key** (`t3k_pub_…`)
+in your TONE3000 account settings and enter it in the web UI. The key identifies
+the editor during sign-in; you still sign in to select a tone. It is safe for
+browser use, but **never enter a secret key** (`t3k_cs_…`). Local file and ZIP
+imports need no key. See [web editor setup](app/README.md#choose-from-tone3000).
 
 `pack_models.py` also supports the upstream pedal's four-preset and two-NAM
 formats. Its general syntax is:

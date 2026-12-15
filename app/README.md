@@ -29,8 +29,10 @@ app; this fork does not deploy the editor to a hosted site yet.
 
 Create a **publishable key** in your TONE3000 account settings, as described in
 the [TONE3000 API guide](https://www.tone3000.com/api), and enter it in the
-editor. It is saved in this browser's local storage. Do not enter a TONE3000
-secret key. The editor shows the redirect URI it sends. TONE3000 always allows
+editor. The publishable key identifies this editor during OAuth sign-in; it
+does not grant account access on its own. When entered in the editor, the key
+is saved in this browser's local storage. Do not enter a TONE3000 secret key.
+The editor shows the redirect URI it sends. TONE3000 always allows
 `http://localhost` and `http://127.0.0.1` for local development; you do not
 need to register either one. If you configure an allowlist for a deployed
 editor, add that editor's exact redirect URI.
