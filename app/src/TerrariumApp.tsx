@@ -48,8 +48,11 @@ export default function TerrariumApp() {
   const [archiveIndex, setArchiveIndex] = useState(0);
   const [remoteChoice, setRemoteChoice] = useState<RemoteChoice | null>(null);
   const [remoteIndex, setRemoteIndex] = useState(0);
-  const [publishableKey, setPublishableKey] = useState(() =>
-    localStorage.getItem('t3k_publishable_key') || PUBLISHABLE_KEY || '');
+  const [publishableKey, setPublishableKey] = useState(() => {
+    const saved = localStorage.getItem('t3k_publishable_key') || '';
+    if (saved.startsWith('t3k_cs_')) localStorage.removeItem('t3k_publishable_key');
+    return saved.startsWith('t3k_pub_') ? saved : PUBLISHABLE_KEY || '';
+  });
   const [browsing, setBrowsing] = useState(false);
   const popup = useRef<Window | null>(null);
   const remoteTarget = useRef<{ kind: 'nam' | 'ir'; slot: number }>({ kind: 'nam', slot: 0 });
@@ -60,6 +63,7 @@ export default function TerrariumApp() {
 
   const preset = presets[selected];
   const filled = presets.filter(isFilled).length;
+  const validPublishableKey = publishableKey.trim().startsWith('t3k_pub_');
   const selectSlot = (index: number) => { setSelected(index); setArchiveChoice(null); setRemoteChoice(null); };
   const change = (fn: (p: BankPreset) => BankPreset) => {
     setPresets((old) => old.map((p, i) => i === selected ? fn(p) : p));
@@ -126,7 +130,7 @@ export default function TerrariumApp() {
 
   const browseTone = async (kind: 'nam' | 'ir') => {
     if (!source) { setError('Import a bank or start an empty bank first.'); return; }
-    if (!publishableKey.trim()) { setError('Enter a TONE3000 publishable key first.'); return; }
+    if (!validPublishableKey) { setError('Enter a TONE3000 publishable key starting with t3k_pub_.'); return; }
     remoteTarget.current = { kind, slot: selected };
     setRemoteChoice(null);
     setArchiveChoice(null);
@@ -318,6 +322,11 @@ export default function TerrariumApp() {
             <a href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" className="terrarium-powered">Powered by TONE3000</a>
             <label className="terrarium-field">TONE3000 publishable key
               <input value={publishableKey} onChange={(e) => {
+                if (e.target.value.trim().startsWith('t3k_cs_')) {
+                  localStorage.removeItem('t3k_publishable_key');
+                  setError('That is a secret key. Use the publishable key starting with t3k_pub_.');
+                  return;
+                }
                 setPublishableKey(e.target.value);
                 localStorage.setItem('t3k_publishable_key', e.target.value);
               }} placeholder="t3k_pub_…" autoComplete="off" spellCheck={false} />
@@ -328,7 +337,7 @@ export default function TerrariumApp() {
             <div><span className="label">NAM · A2-Lite</span><p>{isFilled(preset) ? `${preset.namb.length} bytes loaded` : 'No capture loaded'}</p></div>
             <div className="terrarium-actions">
               <button className="btn" disabled={!source || busy} onClick={() => namInput.current?.click()}>{isFilled(preset) ? 'Replace NAM / ZIP' : 'Choose NAM / ZIP'}</button>
-              <button className="btn" disabled={!source || busy || browsing || !publishableKey.trim()} onClick={() => browseTone('nam')}>Browse TONE3000</button>
+              <button className="btn" disabled={!source || busy || browsing || !validPublishableKey} onClick={() => browseTone('nam')}>Browse TONE3000</button>
             </div>
             <input ref={namInput} hidden type="file" accept=".nam,.namb,.zip" onChange={(e) => {
               const file = e.target.files?.[0]; if (file) importToneFile(file, 'nam'); e.target.value = '';
@@ -338,7 +347,7 @@ export default function TerrariumApp() {
             <div><span className="label">Cab IR · optional</span><p>{preset.ir ? `${preset.ir.length} taps loaded` : 'No separate cab IR'}</p></div>
             <div className="terrarium-actions">
               <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => irInput.current?.click()}>{preset.ir ? 'Replace IR / ZIP' : 'Choose IR / ZIP'}</button>
-              <button className="btn" disabled={!source || busy || browsing || !isFilled(preset) || !publishableKey.trim()} onClick={() => browseTone('ir')}>Browse TONE3000 IRs</button>
+              <button className="btn" disabled={!source || busy || browsing || !isFilled(preset) || !validPublishableKey} onClick={() => browseTone('ir')}>Browse TONE3000 IRs</button>
             </div>
             <input ref={irInput} hidden type="file" accept=".wav,.zip,audio/wav" onChange={(e) => {
               const file = e.target.files?.[0]; if (file) importToneFile(file, 'ir'); e.target.value = '';
