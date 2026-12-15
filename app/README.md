@@ -28,11 +28,12 @@ app; this fork does not deploy the editor to a hosted site yet.
 ## Choose from TONE3000
 
 Create a **publishable key** in your TONE3000 account settings, as described in
-the [TONE3000 API guide](https://www.tone3000.com/api),
-and register the exact redirect URI shown in the editor (normally
-`http://localhost:3001` if you opened that URL). Enter the publishable key in
-the editor. It is saved in this browser's local storage. Do not enter a
-TONE3000 secret key.
+the [TONE3000 API guide](https://www.tone3000.com/api), and enter it in the
+editor. It is saved in this browser's local storage. Do not enter a TONE3000
+secret key. The editor shows the redirect URI it sends. TONE3000 always allows
+`http://localhost` and `http://127.0.0.1` for local development; you do not
+need to register either one. If you configure an allowlist for a deployed
+editor, add that editor's exact redirect URI.
 
 After importing a bank and selecting a slot, choose **Browse TONE3000** for
 a NAM or **Browse TONE3000 IRs** for a cab IR. Sign in in the TONE3000 popup,

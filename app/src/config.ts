@@ -5,9 +5,9 @@ export const T3K_API = (
 
 export const PUBLISHABLE_KEY = import.meta.env.VITE_PUBLISHABLE_KEY as string;
 
-// Where the OAuth popup returns to: this page. Must be registered on the
-// publishable key (http://localhost:3001 in dev, https://www.tone3000.com/diy-pedal/app
-// for the hosted build). The base path is kept, the trailing slash dropped.
+// Where the OAuth popup returns to. Localhost and 127.0.0.1 are accepted for
+// development; deployed sites may need to be listed in TONE3000 settings.
+// Keep the base path and drop its trailing slash.
 export const REDIRECT_URI =
   (import.meta.env.VITE_REDIRECT_URI as string | undefined) ??
   new URL(import.meta.env.BASE_URL, window.location.href).href.replace(/\/+$/, '');

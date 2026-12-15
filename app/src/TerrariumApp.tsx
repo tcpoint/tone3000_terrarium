@@ -331,7 +331,7 @@ export default function TerrariumApp() {
                 localStorage.setItem('t3k_publishable_key', e.target.value);
               }} placeholder="t3k_pub_…" autoComplete="off" spellCheck={false} />
             </label>
-            <p className="terrarium-help">Register <code>{REDIRECT_URI}</code> as a redirect URI in your TONE3000 API settings. The publishable key stays in this browser; never enter a secret key here.</p>
+            <p className="terrarium-help">OAuth returns to <code>{REDIRECT_URI}</code>. TONE3000 allows localhost and 127.0.0.1 for local development. The publishable key stays in this browser; never enter a secret key here.</p>
           </div>
           <div className="terrarium-block">
             <div><span className="label">NAM · A2-Lite</span><p>{isFilled(preset) ? `${preset.namb.length} bytes loaded` : 'No capture loaded'}</p></div>
