@@ -24,6 +24,7 @@ export interface Tone {
   downloads_count: number;
   favorites_count: number;
   url: string;
+  license?: string;
 }
 
 export interface Model {

@@ -5,11 +5,10 @@ contains one 48 kHz A2-Lite NAM capture and optionally a cabinet IR. The
 four on-screen switch buttons use the same 8, 4, 2, 1 bit order as the
 Terrarium's toggle switches.
 
-This first web version works with local `.nam`, `.namb`, `.wav`, `.zip`, and bank
-`.bin` files. It does not require a TONE3000 login. The upstream OAuth app
-source remains in `src/App.tsx`, but `src/main.tsx` launches the Terrarium
-editor. TONE3000 library browsing, ZIP import, and audio preview are not yet
-connected to this editor.
+The editor works with local `.nam`, `.namb`, `.wav`, `.zip`, and bank `.bin`
+files. It can also open the TONE3000 tone picker and download a selected
+capture or IR after sign-in. Local file editing does not require sign-in.
+Audio preview is not yet connected to this editor.
 
 ## Run locally
 
@@ -25,6 +24,23 @@ Open `http://localhost:3001` in Chrome or Edge. WebUSB and Web Serial need
 localhost or HTTPS. `npm run build` runs the TypeScript check and produces a
 static build in `app/dist/`. GitHub Actions runs that build on changes to the
 app; this fork does not deploy the editor to a hosted site yet.
+
+## Choose from TONE3000
+
+Create a **publishable key** in your TONE3000 account settings, as described in
+the [TONE3000 API guide](https://www.tone3000.com/api),
+and register the exact redirect URI shown in the editor (normally
+`http://localhost:3001` if you opened that URL). Enter the publishable key in
+the editor. It is saved in this browser's local storage. Do not enter a
+TONE3000 secret key.
+
+After importing a bank and selecting a slot, choose **Browse TONE3000** for
+a NAM or **Browse TONE3000 IRs** for a cab IR. Sign in in the TONE3000 popup,
+pick a tone, then choose one of its A2 captures or WAV IRs in the editor. The
+editor downloads and validates the selected file before changing that slot;
+other slots stay intact. A NAM must fit the pedal's 48 kHz A2-Lite format.
+The creator and license are shown with the tone selection. Save the resulting
+bank `.bin` after editing.
 
 ## Edit a bank
 
@@ -76,5 +92,7 @@ upstream four-preset pedal.
   `.nam` conversion shared with the original app.
 - `src/lib/webdfu.ts` and `src/lib/serial.ts`: browser DFU flashing and the
   serial DFU trigger.
+- `src/tone3000-client.ts` and `src/tone3000-callback.ts`: OAuth tone picker,
+  model download, and popup callback.
 - `src/App.tsx` and other original components: inherited four-preset app,
   currently not launched.

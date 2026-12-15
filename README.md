@@ -266,8 +266,8 @@ For this Terrarium version, use the local [web app](app/README.md) to import a
 16-slot bank, edit one slot, and download or flash the rebuilt image. Run it
 with `cd app && npm ci && npm run dev`, then open `http://localhost:3001` in
 Chrome or Edge. It accepts local `.nam`, `.namb`, and cab IR `.wav` files,
-including those stored in ZIP archives. TONE3000 library selection is a later
-step. The hosted upstream app
+including those stored in ZIP archives. It also selects A2 captures and IRs
+through the TONE3000 picker after you configure a publishable key. The hosted upstream app
 still builds four presets. The [command line guide](docs/terrarium-cli.md)
 covers `swap_preset.py` and `pack_models.py` as alternatives.
 

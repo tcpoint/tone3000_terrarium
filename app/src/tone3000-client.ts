@@ -134,25 +134,26 @@ export async function handleOAuthCallbackFromPopup(
 
 // API client
 
-const STORAGE_KEY = 't3k_tokens';
-
 /** Bearer-authenticated fetch with token refresh. Tokens persist in localStorage. */
 export class T3KClient {
   private refreshing: Promise<T3KTokens> | null = null;
+  private readonly storageKey: string;
 
-  constructor(private readonly publishableKey: string) {}
+  constructor(private readonly publishableKey: string) {
+    this.storageKey = `t3k_tokens:${publishableKey}`;
+  }
 
   setTokens(tokens: T3KTokens): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+    localStorage.setItem(this.storageKey, JSON.stringify(tokens));
   }
 
   getTokens(): T3KTokens | null {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(this.storageKey);
     return raw ? (JSON.parse(raw) as T3KTokens) : null;
   }
 
   clearTokens(): void {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(this.storageKey);
   }
 
   isConnected(): boolean {
@@ -200,7 +201,11 @@ export class T3KClient {
 
   /** model_url is absolute; the API host is stripped so fetch() can add auth. */
   fetchFile(modelUrl: string): Promise<Response> {
-    return this.fetch(modelUrl.replace(/^https?:\/\/[^/]+/, ''));
+    const url = new URL(modelUrl, T3K_API);
+    if (url.origin !== new URL(T3K_API).origin) {
+      throw new Error('Model download URL is outside TONE3000.');
+    }
+    return this.fetch(`${url.pathname}${url.search}`);
   }
 
   async getUser(): Promise<EmbeddedUser> {
@@ -223,8 +228,8 @@ export class T3KClient {
   }
 
   // The pedal runs A2 only. IR files have no architecture and pass through the filter.
-  async listModels(toneId: number | string): Promise<PaginatedResponse<Model>> {
-    const qs = new URLSearchParams({ tone_id: String(toneId), architecture: '2' });
+  async listModels(toneId: number | string, page = 1): Promise<PaginatedResponse<Model>> {
+    const qs = new URLSearchParams({ tone_id: String(toneId), architecture: '2', page_size: '300', page: String(page) });
     const res = await this.fetch(`/api/v1/models?${qs}`);
     if (!res.ok) throw new Error(`listModels failed: ${res.status}`);
     return res.json();

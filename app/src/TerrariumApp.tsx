@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { unzip } from 'unzipit';
 import type { ZipEntry } from 'unzipit';
 import { buildBank, decodeWavChannel0At48k, MODEL_BANK_MAX_SIZE, processIr } from './lib/bank';
@@ -8,10 +8,14 @@ import { flashBank } from './lib/flash';
 import { triggerDfuOverSerial, isWebSerialSupported } from './lib/serial';
 import { isWebUsbSupported } from './lib/webdfu';
 import { emptyTerrariumBank, isFilled, readTerrariumBank, switchBits, validateA2LiteNamb } from './lib/terrarium-bank';
+import { PUBLISHABLE_KEY, REDIRECT_URI } from './config';
+import { handleOAuthCallbackFromPopup, startOAuthPopup, T3KClient } from './tone3000-client';
+import type { Model, Tone } from './types';
 import './terrarium.css';
 
 const BITS = [8, 4, 2, 1] as const;
 type ArchiveChoice = { archive: string; kind: 'nam' | 'ir'; entries: ZipEntry[] };
+type RemoteChoice = { tone: Tone; kind: 'nam' | 'ir'; slot: number; models: Model[] };
 
 function bankImage(presets: BankPreset[]): Uint8Array {
   const image = buildBank(presets);
@@ -42,13 +46,21 @@ export default function TerrariumApp() {
   const [flashProgress, setFlashProgress] = useState<string | null>(null);
   const [archiveChoice, setArchiveChoice] = useState<ArchiveChoice | null>(null);
   const [archiveIndex, setArchiveIndex] = useState(0);
+  const [remoteChoice, setRemoteChoice] = useState<RemoteChoice | null>(null);
+  const [remoteIndex, setRemoteIndex] = useState(0);
+  const [publishableKey, setPublishableKey] = useState(() =>
+    localStorage.getItem('t3k_publishable_key') || PUBLISHABLE_KEY || '');
+  const [browsing, setBrowsing] = useState(false);
+  const popup = useRef<Window | null>(null);
+  const remoteTarget = useRef<{ kind: 'nam' | 'ir'; slot: number }>({ kind: 'nam', slot: 0 });
+  const t3kClient = useMemo(() => new T3KClient(publishableKey.trim()), [publishableKey]);
   const bankInput = useRef<HTMLInputElement>(null);
   const namInput = useRef<HTMLInputElement>(null);
   const irInput = useRef<HTMLInputElement>(null);
 
   const preset = presets[selected];
   const filled = presets.filter(isFilled).length;
-  const selectSlot = (index: number) => { setSelected(index); setArchiveChoice(null); };
+  const selectSlot = (index: number) => { setSelected(index); setArchiveChoice(null); setRemoteChoice(null); };
   const change = (fn: (p: BankPreset) => BankPreset) => {
     setPresets((old) => old.map((p, i) => i === selected ? fn(p) : p));
     setMessage(null);
@@ -62,6 +74,99 @@ export default function TerrariumApp() {
     catch (e) { setError((e as Error).message || String(e)); }
     finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    const onMessage = async (event: MessageEvent) => {
+      if ((event.origin && event.origin !== window.location.origin) || event.data?.type !== 't3k_oauth_callback') return;
+      setBrowsing(false);
+      const result = await handleOAuthCallbackFromPopup(publishableKey.trim(), REDIRECT_URI, event);
+      if (!result) return;
+      if (!result.ok) {
+        if (result.error !== 'canceled') setError(`TONE3000 sign-in failed: ${result.error}`);
+        return;
+      }
+      t3kClient.setTokens(result.tokens);
+      if (result.canceled || !result.toneId) return;
+      const { kind, slot } = remoteTarget.current;
+      setBusy(true);
+      setError(null);
+      try {
+        const tone = await t3kClient.getTone(result.toneId);
+        const first = await t3kClient.listModels(result.toneId);
+        const models = [...first.data];
+        for (let page = 2; page <= first.total_pages; page++) {
+          models.push(...(await t3kClient.listModels(result.toneId, page)).data);
+        }
+        const extension = kind === 'nam' ? /\.nam$/i : /\.wav$/i;
+        const matching = models.filter((model) => extension.test(new URL(model.model_url, 'https://www.tone3000.com').pathname));
+        if (!matching.length) throw new Error(`No ${kind === 'nam' ? 'A2 NAM captures' : 'WAV cab IRs'} were found in ${tone.title}.`);
+        setRemoteChoice({ tone, kind, slot, models: matching });
+        setRemoteIndex(0);
+        setSelected(slot);
+        setMessage(`Choose one of ${matching.length} ${kind === 'nam' ? 'NAM captures' : 'IRs'} from ${tone.title}.`);
+      } catch (e) {
+        setError((e as Error).message || 'Could not load the selected TONE3000 tone.');
+      } finally {
+        setBusy(false);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    const channel = new BroadcastChannel('t3k_oauth');
+    channel.onmessage = onMessage;
+    return () => { window.removeEventListener('message', onMessage); channel.close(); };
+  }, [publishableKey, t3kClient]);
+
+  useEffect(() => {
+    if (!browsing) return;
+    const timer = setInterval(() => {
+      if (popup.current?.closed) { setBrowsing(false); popup.current = null; }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [browsing]);
+
+  const browseTone = async (kind: 'nam' | 'ir') => {
+    if (!source) { setError('Import a bank or start an empty bank first.'); return; }
+    if (!publishableKey.trim()) { setError('Enter a TONE3000 publishable key first.'); return; }
+    remoteTarget.current = { kind, slot: selected };
+    setRemoteChoice(null);
+    setArchiveChoice(null);
+    setError(null);
+    setMessage(null);
+    setBrowsing(true);
+    try {
+      popup.current = await startOAuthPopup(publishableKey.trim(), REDIRECT_URI, {
+        prompt: 'select_tone', format: kind === 'nam' ? 'nam' : 'ir',
+        ...(kind === 'nam' ? { architecture: 2 } : {}), menubar: true, preview: true,
+      });
+      if (!popup.current) throw new Error('The browser blocked the TONE3000 popup. Allow popups for this page and try again.');
+    } catch (e) {
+      setBrowsing(false);
+      setError((e as Error).message || 'Could not open TONE3000.');
+    }
+  };
+
+  const loadRemoteModel = () => task(async () => {
+    if (!remoteChoice) return;
+    const { kind, slot, tone, models } = remoteChoice;
+    const model = models[remoteIndex];
+    const response = await t3kClient.fetchFile(model.model_url);
+    if (!response.ok) throw new Error(`TONE3000 download failed: ${response.status}`);
+    if (kind === 'nam') {
+      const data = convertNamToNamb(JSON.parse(await response.text()), 0).data;
+      validateA2LiteNamb(data);
+      setPresets((old) => old.map((p, i) => i === slot ? {
+        ...p, name: model.name.slice(0, 31) || tone.title.slice(0, 31), namb: data, namModelId: model.id,
+      } : p));
+    } else {
+      const samples = await decodeWavChannel0At48k(await response.arrayBuffer());
+      const ir = processIr(samples, 48000);
+      if (!ir.length || !ir.every(Number.isFinite)) throw new Error('The IR has no valid samples.');
+      setPresets((old) => old.map((p, i) => i === slot ? { ...p, ir, block2ModelId: model.id } : p));
+    }
+    setSelected(slot);
+    setRemoteChoice(null);
+    setMessage(`Loaded ${model.name} by @${tone.user.username} from TONE3000 into slot ${slot + 1}.`);
+  });
 
   const importBank = (file: File) => task(async () => {
     const next = readTerrariumBank(new Uint8Array(await file.arrayBuffer()));
@@ -95,6 +200,7 @@ export default function TerrariumApp() {
   };
   const importToneFile = (file: File, kind: 'nam' | 'ir') => task(async () => {
     setArchiveChoice(null);
+    setRemoteChoice(null);
     if (!file.name.toLowerCase().endsWith('.zip')) {
       await (kind === 'nam' ? loadNam(file) : loadIr(file));
       return;
@@ -208,16 +314,32 @@ export default function TerrariumApp() {
             <input value={preset.name === '(empty)' ? '' : preset.name} maxLength={31} disabled={!source || busy}
               placeholder={`Preset ${selected + 1}`} onChange={(e) => change((p) => ({ ...p, name: e.target.value }))} />
           </label>
+          <div className="terrarium-library">
+            <a href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" className="terrarium-powered">Powered by TONE3000</a>
+            <label className="terrarium-field">TONE3000 publishable key
+              <input value={publishableKey} onChange={(e) => {
+                setPublishableKey(e.target.value);
+                localStorage.setItem('t3k_publishable_key', e.target.value);
+              }} placeholder="t3k_pub_…" autoComplete="off" spellCheck={false} />
+            </label>
+            <p className="terrarium-help">Register <code>{REDIRECT_URI}</code> as a redirect URI in your TONE3000 API settings. The publishable key stays in this browser; never enter a secret key here.</p>
+          </div>
           <div className="terrarium-block">
             <div><span className="label">NAM · A2-Lite</span><p>{isFilled(preset) ? `${preset.namb.length} bytes loaded` : 'No capture loaded'}</p></div>
-            <button className="btn" disabled={!source || busy} onClick={() => namInput.current?.click()}>{isFilled(preset) ? 'Replace NAM / ZIP' : 'Choose NAM / ZIP'}</button>
+            <div className="terrarium-actions">
+              <button className="btn" disabled={!source || busy} onClick={() => namInput.current?.click()}>{isFilled(preset) ? 'Replace NAM / ZIP' : 'Choose NAM / ZIP'}</button>
+              <button className="btn" disabled={!source || busy || browsing || !publishableKey.trim()} onClick={() => browseTone('nam')}>Browse TONE3000</button>
+            </div>
             <input ref={namInput} hidden type="file" accept=".nam,.namb,.zip" onChange={(e) => {
               const file = e.target.files?.[0]; if (file) importToneFile(file, 'nam'); e.target.value = '';
             }} />
           </div>
           <div className="terrarium-block">
             <div><span className="label">Cab IR · optional</span><p>{preset.ir ? `${preset.ir.length} taps loaded` : 'No separate cab IR'}</p></div>
-            <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => irInput.current?.click()}>{preset.ir ? 'Replace IR / ZIP' : 'Choose IR / ZIP'}</button>
+            <div className="terrarium-actions">
+              <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => irInput.current?.click()}>{preset.ir ? 'Replace IR / ZIP' : 'Choose IR / ZIP'}</button>
+              <button className="btn" disabled={!source || busy || browsing || !isFilled(preset) || !publishableKey.trim()} onClick={() => browseTone('ir')}>Browse TONE3000 IRs</button>
+            </div>
             <input ref={irInput} hidden type="file" accept=".wav,.zip,audio/wav" onChange={(e) => {
               const file = e.target.files?.[0]; if (file) importToneFile(file, 'ir'); e.target.value = '';
             }} />
@@ -230,6 +352,20 @@ export default function TerrariumApp() {
             <div className="terrarium-actions">
               <button className="btn btn-primary" disabled={busy} onClick={loadArchiveMember}>Load selected file</button>
               <button className="btn" disabled={busy} onClick={() => setArchiveChoice(null)}>Cancel</button>
+            </div>
+          </div>}
+          {remoteChoice && <div className="terrarium-archive">
+            <div><strong>{remoteChoice.tone.title}</strong> by @{remoteChoice.tone.user.username}
+              {remoteChoice.tone.license && <span> · {remoteChoice.tone.license}</span>}
+              {' · '}<a href={remoteChoice.tone.url} target="_blank" rel="noopener noreferrer">View on TONE3000</a>
+            </div>
+            <label htmlFor="remote-model">Choose {remoteChoice.kind === 'nam' ? 'an A2 capture' : 'a cab IR'} for slot {remoteChoice.slot + 1}</label>
+            <select id="remote-model" value={remoteIndex} onChange={(e) => setRemoteIndex(Number(e.target.value))}>
+              {remoteChoice.models.map((model, index) => <option key={model.id} value={index}>{model.name} ({model.size})</option>)}
+            </select>
+            <div className="terrarium-actions">
+              <button className="btn btn-primary" disabled={busy} onClick={loadRemoteModel}>Load selected model</button>
+              <button className="btn" disabled={busy} onClick={() => setRemoteChoice(null)}>Cancel</button>
             </div>
           </div>}
           <div className="terrarium-actions">

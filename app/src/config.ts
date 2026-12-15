@@ -10,4 +10,4 @@ export const PUBLISHABLE_KEY = import.meta.env.VITE_PUBLISHABLE_KEY as string;
 // for the hosted build). The base path is kept, the trailing slash dropped.
 export const REDIRECT_URI =
   (import.meta.env.VITE_REDIRECT_URI as string | undefined) ??
-  `${window.location.origin}${import.meta.env.BASE_URL}`.replace(/\/+$/, '');
+  new URL(import.meta.env.BASE_URL, window.location.href).href.replace(/\/+$/, '');

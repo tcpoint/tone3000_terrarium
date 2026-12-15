@@ -104,8 +104,8 @@
 }
 .terrarium-block {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
   min-height: 78px;
   padding: 14px;
@@ -115,6 +115,8 @@
 }
 .terrarium-block p { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .terrarium-block .btn { flex: none; }
+.terrarium-library { display: flex; flex-direction: column; gap: 10px; }
+.terrarium-powered { color: var(--yellow); font: 700 12px var(--mono); }
 .terrarium-archive {
   display: flex;
   flex-direction: column;
