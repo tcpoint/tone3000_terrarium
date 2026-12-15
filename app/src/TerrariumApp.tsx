@@ -198,6 +198,12 @@ export default function TerrariumApp() {
 
         <section className="card terrarium-editor">
           <div className="section-title"><span className="label">3 · Edit slot {selected + 1} · SW1–4 {switchBits(selected + 1)}</span></div>
+          {!source && <div className="terrarium-archive" role="status">
+            <span>Import your current 16-slot bank to keep its other presets, or start an empty bank above. Tone editing unlocks after either step.</span>
+            <div className="terrarium-actions">
+              <button className="btn btn-primary" disabled={busy} onClick={() => bankInput.current?.click()}>Import current bank</button>
+            </div>
+          </div>}
           <label className="terrarium-field">Preset name
             <input value={preset.name === '(empty)' ? '' : preset.name} maxLength={31} disabled={!source || busy}
               placeholder={`Preset ${selected + 1}`} onChange={(e) => change((p) => ({ ...p, name: e.target.value }))} />
