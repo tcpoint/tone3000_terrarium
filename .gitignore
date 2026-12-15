@@ -11,3 +11,6 @@ __pycache__/
 # Downloaded captures, IR packs, and local binary images stay on this machine.
 tones/*
 !tones/terrarium-16.json
+
+# Local API key notes stay on this machine.
+/keys.txt
