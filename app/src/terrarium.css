@@ -115,6 +115,24 @@
 }
 .terrarium-block p { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .terrarium-block .btn { flex: none; }
+.terrarium-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--yellow);
+  border-radius: 9px;
+  background: var(--raised);
+}
+.terrarium-archive label { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.terrarium-archive select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
 .terrarium-progress { color: var(--yellow); font: 700 12px var(--mono); }
 @media (max-width: 900px) {
   .terrarium-layout { grid-template-columns: 1fr; }

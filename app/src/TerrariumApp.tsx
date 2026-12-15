@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { unzip } from 'unzipit';
+import type { ZipEntry } from 'unzipit';
 import { buildBank, decodeWavChannel0At48k, MODEL_BANK_MAX_SIZE, processIr } from './lib/bank';
 import type { BankPreset } from './lib/bank';
 import { convertNamToNamb } from './lib/namb';
@@ -9,6 +11,7 @@ import { emptyTerrariumBank, isFilled, readTerrariumBank, switchBits, validateA2
 import './terrarium.css';
 
 const BITS = [8, 4, 2, 1] as const;
+type ArchiveChoice = { archive: string; kind: 'nam' | 'ir'; entries: ZipEntry[] };
 
 function bankImage(presets: BankPreset[]): Uint8Array {
   const image = buildBank(presets);
@@ -37,12 +40,15 @@ export default function TerrariumApp() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [flashProgress, setFlashProgress] = useState<string | null>(null);
+  const [archiveChoice, setArchiveChoice] = useState<ArchiveChoice | null>(null);
+  const [archiveIndex, setArchiveIndex] = useState(0);
   const bankInput = useRef<HTMLInputElement>(null);
   const namInput = useRef<HTMLInputElement>(null);
   const irInput = useRef<HTMLInputElement>(null);
 
   const preset = presets[selected];
   const filled = presets.filter(isFilled).length;
+  const selectSlot = (index: number) => { setSelected(index); setArchiveChoice(null); };
   const change = (fn: (p: BankPreset) => BankPreset) => {
     setPresets((old) => old.map((p, i) => i === selected ? fn(p) : p));
     setMessage(null);
@@ -60,11 +66,11 @@ export default function TerrariumApp() {
   const importBank = (file: File) => task(async () => {
     const next = readTerrariumBank(new Uint8Array(await file.arrayBuffer()));
     setPresets(next);
-    setSelected(0);
+    selectSlot(0);
     setSource(file.name);
     setMessage(`Imported ${next.filter(isFilled).length} of 16 presets. Their model and IR data are preserved.`);
   });
-  const importNam = (file: File) => task(async () => {
+  const loadNam = async (file: File) => {
     let data: Uint8Array;
     if (file.name.toLowerCase().endsWith('.namb')) {
       data = new Uint8Array(await file.arrayBuffer());
@@ -77,8 +83,8 @@ export default function TerrariumApp() {
     const name = file.name.replace(/\.namb?$/i, '').slice(0, 31) || `Preset ${selected + 1}`;
     change((p) => ({ ...p, name, namb: data, namModelId: 0 }));
     setMessage(`Loaded ${file.name} into slot ${selected + 1}. ${preset.ir ? 'Existing cab IR retained.' : ''}`);
-  });
-  const importIr = (file: File) => task(async () => {
+  };
+  const loadIr = async (file: File) => {
     if (!preset.namb.length) throw new Error('Load a NAM into this slot before adding a cab IR.');
     if (!file.name.toLowerCase().endsWith('.wav')) throw new Error('Choose a WAV cabinet IR.');
     const samples = await decodeWavChannel0At48k(await file.arrayBuffer());
@@ -86,6 +92,37 @@ export default function TerrariumApp() {
     if (!ir.length || !ir.every(Number.isFinite)) throw new Error('The IR has no valid samples.');
     change((p) => ({ ...p, ir, block2ModelId: 0 }));
     setMessage(`Loaded ${file.name} as a ${ir.length}-tap cab IR.`);
+  };
+  const importToneFile = (file: File, kind: 'nam' | 'ir') => task(async () => {
+    setArchiveChoice(null);
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      await (kind === 'nam' ? loadNam(file) : loadIr(file));
+      return;
+    }
+    const { entries } = await unzip(file);
+    const matching = Object.values(entries).filter((entry) =>
+      !entry.isDirectory && !entry.encrypted &&
+      (kind === 'nam' ? /\.namb?$/i : /\.wav$/i).test(entry.name));
+    if (!matching.length) throw new Error(`No ${kind === 'nam' ? '.nam or .namb captures' : '.wav cabinet IRs'} found in ${file.name}.`);
+    matching.sort((a, b) => a.name.localeCompare(b.name));
+    if (matching.length === 1) {
+      const entry = matching[0];
+      if (entry.size > 64 * 1024 * 1024) throw new Error('Archive member exceeds 64 MB.');
+      const extracted = new File([await entry.arrayBuffer()], entry.name.split('/').pop() || entry.name);
+      await (kind === 'nam' ? loadNam(extracted) : loadIr(extracted));
+      return;
+    }
+    setArchiveChoice({ archive: file.name, kind, entries: matching });
+    setArchiveIndex(0);
+    setMessage(`Found ${matching.length} ${kind === 'nam' ? 'NAM captures' : 'cab IRs'} in ${file.name}. Choose one below.`);
+  });
+  const loadArchiveMember = () => task(async () => {
+    if (!archiveChoice) return;
+    const entry = archiveChoice.entries[archiveIndex];
+    if (entry.size > 64 * 1024 * 1024) throw new Error('Archive member exceeds 64 MB.');
+    const extracted = new File([await entry.arrayBuffer()], entry.name.split('/').pop() || entry.name);
+    await (archiveChoice.kind === 'nam' ? loadNam(extracted) : loadIr(extracted));
+    setArchiveChoice(null);
   });
   const exportBank = () => task(async () => {
     if (!source) throw new Error('Import a bank or start an empty bank first.');
@@ -133,7 +170,7 @@ export default function TerrariumApp() {
           <div className="terrarium-actions">
             <button className="btn btn-primary" disabled={busy} onClick={() => bankInput.current?.click()}>Import 16-slot bank</button>
             <button className="btn" disabled={busy} onClick={() => {
-              setPresets(emptyTerrariumBank()); setSource('New empty bank'); setSelected(0);
+              setPresets(emptyTerrariumBank()); setSource('New empty bank'); selectSlot(0);
               setMessage('Started an empty 16-slot bank. Unfilled slots pass audio through.'); setError(null);
             }}>Start empty bank</button>
           </div>
@@ -145,13 +182,13 @@ export default function TerrariumApp() {
           <div className="section-title terrarium-step"><span className="label">2 · Choose a slot</span></div>
           <div className="terrarium-switches" aria-label="Terrarium toggle switch bits">
             {BITS.map((bit, i) => <button key={bit} className={`terrarium-switch ${selected & bit ? 'on' : ''}`}
-              aria-pressed={!!(selected & bit)} onClick={() => setSelected(selected ^ bit)}>
+              aria-pressed={!!(selected & bit)} onClick={() => selectSlot(selected ^ bit)}>
               <span>SW{i + 1}</span><strong>{bit}</strong><span>{selected & bit ? 'ON' : 'OFF'}</span>
             </button>)}
           </div>
           <div className="terrarium-grid" aria-label="16 preset slots">
             {presets.map((p, i) => <button key={i} className={`terrarium-slot ${selected === i ? 'selected' : ''}`}
-              aria-pressed={selected === i} onClick={() => setSelected(i)}>
+              aria-pressed={selected === i} onClick={() => selectSlot(i)}>
               <span className="terrarium-slot-number">{String(i + 1).padStart(2, '0')} <small>{switchBits(i + 1)}</small></span>
               <span className="terrarium-slot-name">{isFilled(p) ? p.name : '(empty)'}</span>
               {p.ir && <span className="terrarium-ir-tag">IR</span>}
@@ -167,18 +204,28 @@ export default function TerrariumApp() {
           </label>
           <div className="terrarium-block">
             <div><span className="label">NAM · A2-Lite</span><p>{isFilled(preset) ? `${preset.namb.length} bytes loaded` : 'No capture loaded'}</p></div>
-            <button className="btn" disabled={!source || busy} onClick={() => namInput.current?.click()}>{isFilled(preset) ? 'Replace NAM' : 'Choose NAM'}</button>
-            <input ref={namInput} hidden type="file" accept=".nam,.namb" onChange={(e) => {
-              const file = e.target.files?.[0]; if (file) importNam(file); e.target.value = '';
+            <button className="btn" disabled={!source || busy} onClick={() => namInput.current?.click()}>{isFilled(preset) ? 'Replace NAM / ZIP' : 'Choose NAM / ZIP'}</button>
+            <input ref={namInput} hidden type="file" accept=".nam,.namb,.zip" onChange={(e) => {
+              const file = e.target.files?.[0]; if (file) importToneFile(file, 'nam'); e.target.value = '';
             }} />
           </div>
           <div className="terrarium-block">
             <div><span className="label">Cab IR · optional</span><p>{preset.ir ? `${preset.ir.length} taps loaded` : 'No separate cab IR'}</p></div>
-            <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => irInput.current?.click()}>{preset.ir ? 'Replace IR' : 'Choose IR'}</button>
-            <input ref={irInput} hidden type="file" accept=".wav,audio/wav" onChange={(e) => {
-              const file = e.target.files?.[0]; if (file) importIr(file); e.target.value = '';
+            <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => irInput.current?.click()}>{preset.ir ? 'Replace IR / ZIP' : 'Choose IR / ZIP'}</button>
+            <input ref={irInput} hidden type="file" accept=".wav,.zip,audio/wav" onChange={(e) => {
+              const file = e.target.files?.[0]; if (file) importToneFile(file, 'ir'); e.target.value = '';
             }} />
           </div>
+          {archiveChoice && <div className="terrarium-archive">
+            <label htmlFor="archive-member">Choose {archiveChoice.kind === 'nam' ? 'a NAM capture' : 'a cab IR'} from {archiveChoice.archive}</label>
+            <select id="archive-member" value={archiveIndex} onChange={(e) => setArchiveIndex(Number(e.target.value))}>
+              {archiveChoice.entries.map((entry, index) => <option key={index} value={index}>{entry.name}</option>)}
+            </select>
+            <div className="terrarium-actions">
+              <button className="btn btn-primary" disabled={busy} onClick={loadArchiveMember}>Load selected file</button>
+              <button className="btn" disabled={busy} onClick={() => setArchiveChoice(null)}>Cancel</button>
+            </div>
+          </div>}
           <div className="terrarium-actions">
             <button className="btn" disabled={!source || busy || !preset.ir} onClick={() => change((p) => ({ ...p, ir: null, block2ModelId: 0 }))}>Remove IR</button>
             <button className="btn" disabled={!source || busy || !isFilled(preset)} onClick={() => change(() => ({

@@ -5,7 +5,7 @@ contains one 48 kHz A2-Lite NAM capture and optionally a cabinet IR. The
 four on-screen switch buttons use the same 8, 4, 2, 1 bit order as the
 Terrarium's toggle switches.
 
-This first web version works with local `.nam`, `.namb`, `.wav`, and bank
+This first web version works with local `.nam`, `.namb`, `.wav`, `.zip`, and bank
 `.bin` files. It does not require a TONE3000 login. The upstream OAuth app
 source remains in `src/App.tsx`, but `src/main.tsx` launches the Terrarium
 editor. TONE3000 library browsing, ZIP import, and audio preview are not yet
@@ -36,12 +36,14 @@ app; this fork does not deploy the editor to a hosted site yet.
 2. Click a slot in the grid or use the four switch buttons. The displayed
    binary value matches the physical switches: slot 1 is `0000`, slot 9 is
    `1000`, and slot 16 is `1111`.
-3. Change the name or load a `.nam` or `.namb` capture. `.nam` files are
+3. Change the name or load a `.nam`, `.namb`, or ZIP containing captures. If
+   the ZIP has several captures, choose one from the list. `.nam` files are
    converted to A2-Lite in the browser. A capture must pass the same 48 kHz,
    A2-Lite shape, and CRC checks used for bank import. Replacing a NAM keeps
    that slot's current IR; select **Remove IR** if the new capture includes
    its own cab.
-4. Select a `.wav` file to add or replace a cab IR. The browser resamples it
+4. Select a `.wav` file or a ZIP containing WAV files to add or replace a cab
+   IR. Choose one WAV if the archive contains several. The browser resamples it
    to 48 kHz, converts it to minimum phase, and limits it to 4096 taps.
 5. Select **Download bank** to keep the rebuilt image. The editor checks the
    full bank before downloading it. Use that file as the starting point for
