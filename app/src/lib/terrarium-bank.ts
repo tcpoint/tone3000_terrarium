@@ -6,19 +6,21 @@ const BANK_VERSION = 2;
 const HEADER_SIZE = 64;
 const ENTRY_SIZE = 64;
 const NUM_PRESETS = 16;
+const MAX_PRESETS = 32;
 const MAX_BANK_SIZE = 0x1c0000;
 const MAX_IR_TAPS = 4096;
 
 export const TERRARIUM_PRESETS = NUM_PRESETS;
 
-export const emptyTerrariumBank = (): BankPreset[] =>
-  Array.from({ length: NUM_PRESETS }, () => ({
+export const emptyTerrariumBank = (count = NUM_PRESETS): BankPreset[] =>
+  Array.from({ length: count }, () => ({
     name: '(empty)', namb: new Uint8Array(0), namb2: null, ir: null,
     namModelId: 0, block2ModelId: 0,
   }));
 
 export const isFilled = (preset: BankPreset) => preset.namb.length > 0;
-export const switchBits = (slot: number) => (slot - 1).toString(2).padStart(4, '0');
+export const switchBits = (slot: number, count = NUM_PRESETS) =>
+  (slot - 1).toString(2).padStart(count === MAX_PRESETS ? 5 : 4, '0');
 
 // Matches the firmware's .namb header, CRC, and fixed A2-Lite shape checks.
 export function validateA2LiteNamb(data: Uint8Array): void {
@@ -47,7 +49,7 @@ export function validateA2LiteNamb(data: Uint8Array): void {
   }
 }
 
-/** Read a complete 16-slot bank, retaining each binary payload byte for byte. */
+/** Read a complete 16- or 32-slot bank, retaining each binary payload byte for byte. */
 export function readTerrariumBank(data: Uint8Array): BankPreset[] {
   if (data.length < HEADER_SIZE + NUM_PRESETS * ENTRY_SIZE || data.length > MAX_BANK_SIZE) {
     throw new Error('Bank file has an invalid size.');
@@ -56,8 +58,12 @@ export function readTerrariumBank(data: Uint8Array): BankPreset[] {
   if (v.getUint32(0, true) !== MAGIC || v.getUint32(4, true) !== BANK_VERSION) {
     throw new Error('Expected a version 2 NAMP bank.');
   }
-  if (v.getUint32(8, true) !== NUM_PRESETS) throw new Error('Expected a 16-slot Terrarium bank.');
-  const dataStart = HEADER_SIZE + NUM_PRESETS * ENTRY_SIZE;
+  const count = v.getUint32(8, true);
+  if ((count !== NUM_PRESETS && count !== MAX_PRESETS) ||
+      data.length < HEADER_SIZE + count * ENTRY_SIZE) {
+    throw new Error('Expected a complete 16- or 32-slot Terrarium bank.');
+  }
+  const dataStart = HEADER_SIZE + count * ENTRY_SIZE;
   const blob = (offset: number, size: number, label: string): Uint8Array | null => {
     if (offset === 0 && size === 0) return null;
     if (!offset || !size || offset % 4 !== 0 || offset < dataStart || size > data.length - offset) {
@@ -66,7 +72,7 @@ export function readTerrariumBank(data: Uint8Array): BankPreset[] {
     return data.slice(offset, offset + size);
   };
   const presets: BankPreset[] = [];
-  for (let i = 0; i < NUM_PRESETS; i++) {
+  for (let i = 0; i < count; i++) {
     const base = HEADER_SIZE + i * ENTRY_SIZE;
     const end = data.indexOf(0, base);
     const nameEnd = end < 0 || end >= base + 32 ? base + 32 : end;

@@ -1,9 +1,11 @@
 # tone3000_terrarium web editor
 
-The web app edits and flashes a **16-slot Terrarium preset bank**. Each slot
+The web app edits and flashes a **16- or 32-slot Terrarium preset bank**. Each slot
 contains one 48 kHz A2-Lite NAM capture and optionally a cabinet IR. The
 four on-screen switch buttons use the same 8, 4, 2, 1 bit order as the
-Terrarium's toggle switches.
+Terrarium's toggle switches. In a 32-slot bank, the FS2 button selects the
+upper bit, matching the `make FS2_BANK=1` firmware. The default firmware uses
+FS2 to toggle cab IR and can reach only slots 1–16.
 
 The editor works with local `.nam`, `.namb`, `.wav`, `.zip`, and bank `.bin`
 files. It can also open the TONE3000 tone picker and download a selected
@@ -47,14 +49,16 @@ bank `.bin` after editing.
 
 ## Edit a bank
 
-1. Select **Import 16-slot bank** and open the `.bin` file last flashed to
-   your pedal. The editor validates all 16 entries and preserves each NAM and
-   IR payload. The bank used on the original Terrarium is kept locally, not
-   published in this repository. **Start empty bank** creates 16 empty slots
-   when you want to build a new bank; empty slots pass audio through.
-2. Click a slot in the grid or use the four switch buttons. The displayed
-   binary value matches the physical switches: slot 1 is `0000`, slot 9 is
-   `1000`, and slot 16 is `1111`.
+1. Select **Import bank** and open the `.bin` file last flashed to your pedal.
+   The editor validates its 16 or 32 entries and preserves each NAM and IR
+   payload. The original Terrarium bank is kept locally, not published here.
+   **New 16-slot bank** or **New 32-slot bank** creates empty slots, which pass
+   audio through. To keep an existing 16-slot bank, import it and select
+   **Expand to 32 slots**; the original slots remain intact.
+2. Click a slot in the grid or use the switch buttons. For 16 slots, the
+   displayed bits match the toggles: slot 1 is `0000`, slot 9 is `1000`, and
+   slot 16 is `1111`. For 32 slots, FS2 adds a leading bit: slot 17 is `10000`
+   and slot 32 is `11111`.
 3. Change the name or load a `.nam`, `.namb`, or ZIP containing captures. If
    the ZIP has several captures, choose one from the list. `.nam` files are
    converted to A2-Lite in the browser. A capture must pass the same 48 kHz,
@@ -82,6 +86,9 @@ manually and select **Flash bank** directly. The editor downloads a bank copy
 before flashing, then writes the bank at `0x90600000`. The firmware at
 `0x90040000` stays in place.
 
+Install the FS2 bank firmware to select slots 17–32. A 32-slot bank also works
+with the default FS2 cab IR firmware, but only its first 16 slots are reachable.
+
 The firmware image is installed separately from the command line; see the
 [main README](../README.md#flashing). The hosted
 [TONE3000 app](https://www.tone3000.com/diy-pedal/app) still targets the
@@ -89,7 +96,7 @@ upstream four-preset pedal.
 
 ## Code
 
-- `src/TerrariumApp.tsx` and `src/terrarium.css`: 16-slot editor and switch UI.
+- `src/TerrariumApp.tsx` and `src/terrarium.css`: 16/32-slot editor and switch UI.
 - `src/lib/terrarium-bank.ts`: imported bank and A2-Lite capture validation.
 - `src/lib/bank.ts` and `src/lib/namb.ts`: bank builder, IR processing, and
   `.nam` conversion shared with the original app.

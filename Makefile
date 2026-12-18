@@ -1,5 +1,11 @@
 TARGET = t3k_pedal
 
+# make FS2_BANK=1 builds a separate firmware with FS2 as preset bit 16.
+ifeq ($(FS2_BANK),1)
+TARGET = t3k_pedal_32
+C_DEFS += -DFS2_BANK_MODE
+endif
+
 # Empty by default: libDaisy's core Makefile falls back to plain
 # arm-none-eabi-gcc/g++/etc. resolved from PATH when GCC_PATH is unset.
 # If your toolchain isn't on PATH, point at it without editing this file:

@@ -5,8 +5,8 @@
 // kernels.  Engine code runs from ITCM, captures and engine instances live in
 // DTCM, and the ring buffers in AXI SRAM, as the engine's README recommends.
 //
-// Four toggle switches select one of 16 presets from QSPI flash. Each preset
-// runs one A2-Lite NAM capture, optionally followed by a cabinet IR.
+// Four toggles select 16 positions; FS2 either toggles IR or selects the upper
+// bank. Each preset runs one A2-Lite NAM, optionally followed by a cabinet IR.
 //
 // Signal chain (gain staging mirrors the TONE3000 plugin, with the pedal's
 // known analog levels standing in for the plugin's calibration setting):
@@ -196,8 +196,11 @@ static Switch footswitch, footswitch2;
 static Switch switch1, switch2, switch3, switch4;
 static GPIO   led_status, led_second;
 
-// Currently loaded preset (0-15), selected by the four toggle switches.
+// Currently loaded preset, selected by the four toggles and optional FS2 bank bit.
 static volatile int current_preset = 0;
+#ifdef FS2_BANK_MODE
+static int upper_bank_bit = 0;
+#endif
 
 // Set from the audio callback when |sample| crosses the clip threshold;
 // consumed by the main loop to drive LED 2's clip blink.
@@ -715,7 +718,7 @@ static void PrintBankDirectory()
                      current_preset + 1);
         const PresetEntry* entries = reinterpret_cast<const PresetEntry*>(
             reinterpret_cast<const uint8_t*>(bank) + sizeof(ModelBankHeader));
-        for(uint32_t i = 0; i < bank->num_presets && i < 16; i++) // 16: sanity cap
+        for(uint32_t i = 0; i < bank->num_presets && i < 32; i++) // 32: sanity cap
         {
             const PresetEntry& e = entries[i];
             char               name[sizeof(e.name) + 1];
@@ -759,6 +762,10 @@ static_assert(DecodePreset(false, false, false, false) == 0
               && DecodePreset(false, false, false, true) == 1
               && DecodePreset(true, true, true, true) == 15,
               "Four toggle switches must select all 16 slots");
+#ifdef FS2_BANK_MODE
+static_assert((16 | DecodePreset(true, true, true, true)) == 31,
+              "FS2 bank bit and four toggles must select slot 32");
+#endif
 
 static int ReadSwitchPreset()
 {
@@ -1102,18 +1109,26 @@ int main(void)
         if(footswitch.FallingEdge())
             ToggleBypass();
 
-        // All four toggles select one of 16 presets; FS2 toggles its cab IR.
+        // The four toggles supply bits 8, 4, 2, and 1.
+#ifdef FS2_BANK_MODE
+        if(footswitch2.FallingEdge() && GetBankNumPresets() > 16)
+            upper_bank_bit ^= 16;
+        int switch_preset = upper_bank_bit | ReadSwitchPreset();
+#else
         int switch_preset = ReadSwitchPreset();
+#endif
         if(switch_preset != current_preset
            && (uint32_t)switch_preset < GetBankNumPresets())
             SwitchToPreset(switch_preset);
+#ifndef FS2_BANK_MODE
         if(footswitch2.FallingEdge() && g_ir_loaded)
             g_ir_enabled = !g_ir_enabled;
+#endif
 
         uint32_t now = System::GetNow();
 
         led_status.Write(effect_active);
-        // LED 2 blinks on clipping and otherwise shows cabinet IR state.
+        // LED 2 blinks on clipping and otherwise shows FS2's latched state.
         if(clip_detected)
         {
             clip_detected    = false;
@@ -1130,7 +1145,11 @@ int main(void)
         }
         else
         {
+#ifdef FS2_BANK_MODE
+            led_second.Write(upper_bank_bit != 0);
+#else
             led_second.Write(g_ir_loaded && g_ir_enabled);
+#endif
         }
 
 #ifdef LOGGING

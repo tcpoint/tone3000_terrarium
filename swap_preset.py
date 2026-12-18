@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Replace one slot in an existing 16-preset Terrarium bank.
+"""Replace one slot in an existing 16- or 32-preset Terrarium bank.
 
-The source bank is read from a file; the other 15 slots, including their
+The source bank is read from a file; the other slots, including their
 converted NAM and IR data, are copied into a new bank. Nothing is sent to the
 pedal unless --flash is given.
 
@@ -23,7 +23,7 @@ import pack_models
 
 
 BANK_LIMIT = 0x1C0000  # QSPI bank region, from 0x90600000 to 0x907BFFFF
-NUM_PRESETS = 16
+MAX_PRESETS = 32
 
 
 def read_new_model(path, slim):
@@ -83,8 +83,8 @@ def read_bank(path):
     magic, version, count = struct.unpack_from('<III', raw)
     if magic != pack_models.BANK_MAGIC or version != pack_models.BANK_VERSION:
         raise ValueError('source file is not a version 2 preset bank')
-    if count != NUM_PRESETS:
-        raise ValueError(f'source bank has {count} slots; expected {NUM_PRESETS}')
+    if count not in (16, MAX_PRESETS):
+        raise ValueError(f'source bank has {count} slots; expected 16 or {MAX_PRESETS}')
     data_start = pack_models.HEADER_SIZE + count * pack_models.ENTRY_SIZE
     if len(raw) < data_start:
         raise ValueError('source bank has a truncated directory')
@@ -120,8 +120,8 @@ def read_bank(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('bank', help='existing 16-preset bank image')
-    parser.add_argument('slot', type=int, help='slot to replace (1 to 16)')
+    parser.add_argument('bank', help='existing 16- or 32-preset bank image')
+    parser.add_argument('slot', type=int, help='slot to replace (1 to bank size)')
     parser.add_argument('name', help='display name for the new preset')
     parser.add_argument('nam', help='A2-Lite .nam or .namb file')
     parser.add_argument('-o', '--output', required=True, help='new bank image; source is never overwritten')
@@ -135,8 +135,8 @@ def main():
     parser.add_argument('--port', help='running pedal serial port; triggers DFU with --flash')
     args = parser.parse_args()
 
-    if not 1 <= args.slot <= NUM_PRESETS:
-        parser.error('slot must be between 1 and 16')
+    if not 1 <= args.slot <= MAX_PRESETS:
+        parser.error(f'slot must be between 1 and {MAX_PRESETS}')
     if not args.name.strip() or len(args.name.encode('ascii', errors='replace')) > 31:
         parser.error('name must be 1 to 31 characters')
     if args.model_id < 0 or args.model_id > 0xFFFFFFFF or args.ir_model_id < 0 or args.ir_model_id > 0xFFFFFFFF:
@@ -152,6 +152,8 @@ def main():
 
     try:
         presets = read_bank(source)
+        if args.slot > len(presets):
+            raise ValueError(f'slot must be between 1 and {len(presets)} for this bank')
         nam = read_new_model(os.path.expanduser(args.nam), args.slim)
         validate_namb(nam, 'new NAM')
         old = presets[args.slot - 1]
@@ -181,7 +183,7 @@ def main():
             os.unlink(output)
             raise
         print(f'replaced slot {args.slot}: {old[0]} -> {args.name.strip()}')
-        print(f'wrote {len(result)} bytes to {output}; other 15 slots preserved')
+        print(f'wrote {len(result)} bytes to {output}; other {len(presets) - 1} slots preserved')
         if args.flash:
             if args.port:
                 pack_models.trigger_dfu(args.port)

@@ -24,12 +24,12 @@ function bankImage(presets: BankPreset[]): Uint8Array {
   return image;
 }
 
-function downloadBank(data: Uint8Array) {
+function downloadBank(data: Uint8Array, count: number) {
   const bytes = new Uint8Array(data).buffer;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'terrarium-16-presets.bin';
+  link.download = `terrarium-${count}-presets.bin`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -63,8 +63,13 @@ export default function TerrariumApp() {
 
   const preset = presets[selected];
   const filled = presets.filter(isFilled).length;
+  const bits = (slot: number) => switchBits(slot, presets.length);
   const validPublishableKey = publishableKey.trim().startsWith('t3k_pub_');
   const selectSlot = (index: number) => { setSelected(index); setArchiveChoice(null); setRemoteChoice(null); };
+  const startEmptyBank = (count: number) => {
+    setPresets(emptyTerrariumBank(count)); setSource(`New empty ${count}-slot bank`); selectSlot(0);
+    setMessage(`Started an empty ${count}-slot bank. Unfilled slots pass audio through.`); setError(null);
+  };
   const change = (fn: (p: BankPreset) => BankPreset) => {
     setPresets((old) => old.map((p, i) => i === selected ? fn(p) : p));
     setMessage(null);
@@ -177,7 +182,7 @@ export default function TerrariumApp() {
     setPresets(next);
     selectSlot(0);
     setSource(file.name);
-    setMessage(`Imported ${next.filter(isFilled).length} of 16 presets. Their model and IR data are preserved.`);
+    setMessage(`Imported ${next.filter(isFilled).length} of ${next.length} presets. Their model and IR data are preserved.`);
   });
   const loadNam = async (file: File) => {
     let data: Uint8Array;
@@ -237,7 +242,7 @@ export default function TerrariumApp() {
   const exportBank = () => task(async () => {
     if (!source) throw new Error('Import a bank or start an empty bank first.');
     const image = bankImage(presets);
-    downloadBank(image);
+    downloadBank(image, presets.length);
     setMessage(`Downloaded ${image.length} bytes. Keep this file for your next swap.`);
   });
   const triggerDfu = () => task(async () => {
@@ -248,12 +253,12 @@ export default function TerrariumApp() {
     if (!source) throw new Error('Import a bank or start an empty bank first.');
     if (!filled) throw new Error('Load at least one NAM before flashing.');
     const image = bankImage(presets);
-    downloadBank(image); // Keep a copy: USB serial cannot read model data back.
+    downloadBank(image, presets.length); // Keep a copy: USB serial cannot read model data back.
     setFlashProgress('Connecting to Daisy DFU…');
     try {
       await flashBank(image, (done, total, phase) =>
         setFlashProgress(`${phase === 'erase' ? 'Erasing' : 'Writing'} ${Math.round(done / total * 100)}%`));
-      setSource('terrarium-16-presets.bin (downloaded copy)');
+      setSource(`terrarium-${presets.length}-presets.bin (downloaded copy)`);
       setMessage('Bank flashed. The Seed is rebooting. Keep the downloaded copy for your next edit.');
     } finally {
       setFlashProgress(null);
@@ -266,9 +271,9 @@ export default function TerrariumApp() {
         <div>
           <p className="label">Daisy Seed3 · PedalPCB Terrarium</p>
           <h1>tone3000_terrarium</h1>
-          <p className="muted">Edit and flash a 16-preset bank. One A2-Lite NAM and an optional cab IR per slot.</p>
+          <p className="muted">Edit and flash a 16- or 32-preset bank. One A2-Lite NAM and an optional cab IR per slot.</p>
         </div>
-        <span className="terrarium-count">{filled}/16 loaded</span>
+        <span className="terrarium-count">{filled}/{presets.length} loaded</span>
       </header>
 
       {(error || message) && <div className={`banner ${error ? 'banner-error' : ''}`} role="status">{error || message}</div>}
@@ -278,28 +283,34 @@ export default function TerrariumApp() {
           <div className="section-title"><span className="label">1 · Open a bank</span></div>
           <p className="muted">Import the bank file currently on your pedal to keep its other presets. The pedal cannot send the complete bank back over serial.</p>
           <div className="terrarium-actions">
-            <button className="btn btn-primary" disabled={busy} onClick={() => bankInput.current?.click()}>Import 16-slot bank</button>
-            <button className="btn" disabled={busy} onClick={() => {
-              setPresets(emptyTerrariumBank()); setSource('New empty bank'); selectSlot(0);
-              setMessage('Started an empty 16-slot bank. Unfilled slots pass audio through.'); setError(null);
-            }}>Start empty bank</button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => bankInput.current?.click()}>Import bank</button>
+            <button className="btn" disabled={busy} onClick={() => startEmptyBank(16)}>New 16-slot bank</button>
+            <button className="btn" disabled={busy} onClick={() => startEmptyBank(32)}>New 32-slot bank</button>
           </div>
           <input ref={bankInput} hidden type="file" accept=".bin" onChange={(e) => {
             const file = e.target.files?.[0]; if (file) importBank(file); e.target.value = '';
           }} />
           <p className="terrarium-source">{source ? `Current source: ${source}` : 'Choose a bank to begin.'}</p>
+          {source && presets.length === 16 && <button className="btn" disabled={busy} onClick={() => {
+            setPresets((old) => [...old, ...emptyTerrariumBank(16)]);
+            setMessage('Added 16 empty upper-bank slots. The original 16 presets are intact.');
+          }}>Expand to 32 slots</button>}
 
           <div className="section-title terrarium-step"><span className="label">2 · Choose a slot</span></div>
+          {presets.length === 32 && <button className={`terrarium-switch terrarium-bank-switch ${selected & 16 ? 'on' : ''}`}
+            aria-pressed={!!(selected & 16)} onClick={() => selectSlot(selected ^ 16)}>
+            <span>FS2 · BANK BIT 16</span><strong>{selected & 16 ? 'Upper · 17–32' : 'Lower · 1–16'}</strong>
+          </button>}
           <div className="terrarium-switches" aria-label="Terrarium toggle switch bits">
             {BITS.map((bit, i) => <button key={bit} className={`terrarium-switch ${selected & bit ? 'on' : ''}`}
               aria-pressed={!!(selected & bit)} onClick={() => selectSlot(selected ^ bit)}>
               <span>SW{i + 1}</span><strong>{bit}</strong><span>{selected & bit ? 'ON' : 'OFF'}</span>
             </button>)}
           </div>
-          <div className="terrarium-grid" aria-label="16 preset slots">
+          <div className="terrarium-grid" aria-label={`${presets.length} preset slots`}>
             {presets.map((p, i) => <button key={i} className={`terrarium-slot ${selected === i ? 'selected' : ''}`}
               aria-pressed={selected === i} onClick={() => selectSlot(i)}>
-              <span className="terrarium-slot-number">{String(i + 1).padStart(2, '0')} <small>{switchBits(i + 1)}</small></span>
+              <span className="terrarium-slot-number">{String(i + 1).padStart(2, '0')} <small>{bits(i + 1)}</small></span>
               <span className="terrarium-slot-name">{isFilled(p) ? p.name : '(empty)'}</span>
               {p.ir && <span className="terrarium-ir-tag">IR</span>}
             </button>)}
@@ -307,9 +318,9 @@ export default function TerrariumApp() {
         </section>
 
         <section className="card terrarium-editor">
-          <div className="section-title"><span className="label">3 · Edit slot {selected + 1} · SW1–4 {switchBits(selected + 1)}</span></div>
+          <div className="section-title"><span className="label">3 · Edit slot {selected + 1} · {bits(selected + 1)}</span></div>
           {!source && <div className="terrarium-archive" role="status">
-            <span>Import your current 16-slot bank to keep its other presets, or start an empty bank above. Tone editing unlocks after either step.</span>
+            <span>Import your current bank to keep its other presets, or start an empty bank above. Tone editing unlocks after either step.</span>
             <div className="terrarium-actions">
               <button className="btn btn-primary" disabled={busy} onClick={() => bankInput.current?.click()}>Import current bank</button>
             </div>
@@ -385,7 +396,7 @@ export default function TerrariumApp() {
           </div>
 
           <div className="section-title terrarium-step"><span className="label">4 · Save or flash</span></div>
-          <p className="muted">The bank is rebuilt as one image. Flashing writes presets only and leaves firmware in place. Save a copy for the next edit.</p>
+          <p className="muted">The bank is rebuilt as one image. A 32-slot bank needs the FS2 bank firmware to reach slots 17–32. Save a copy for the next edit.</p>
           <div className="terrarium-actions">
             <button className="btn" disabled={!source || busy} onClick={exportBank}>Download bank</button>
             <button className="btn" disabled={!source || busy || !isWebSerialSupported()} onClick={triggerDfu}>Send DFU trigger</button>

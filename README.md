@@ -5,14 +5,14 @@ adaptation of the [TONE3000 × Daisy DIY Pedal](https://github.com/tone-3000/t3k
 It runs [NAM A2-Lite](https://www.tone3000.com/blog/introducing-neural-amp-modeler-nam-architecture-2-a2)
 captures on a Daisy Seed3 in a
 [PedalPCB Terrarium PCB](https://www.pedalpcb.com/product/pcb351/), with
-16 switch-selected presets, one NAM per preset, and an optional cabinet IR.
+16 or 32 switch-selected presets, one NAM per preset, and an optional cabinet IR.
 The GitHub repository is
 [`tcpoint/tone3000_terrarium`](https://github.com/tcpoint/tone3000_terrarium).
 
 The inherited `hardware/` files, images, and kit links below describe the
 upstream pedal. The Terrarium wiring and controls are described in this
 project's [Terrarium section](#terrarium-version). The local web app now edits
-16-slot banks using files on your computer.
+16- or 32-slot banks using files on your computer.
 
 ![TONE3000 DIY Pedal and PCB (render)](docs/images/hero.jpg)
 
@@ -32,19 +32,26 @@ digital pass-through. See [Gain staging](#gain-staging).
 
 The `terrarium.h` port uses the six Terrarium pots as INPUT,
 OUTPUT, GATE (top row) and BASS, MID, TREBLE (bottom row), left to right.
-The four toggle switches select one of 16 presets as binary bits 8, 4, 2, 1
-(all unpressed = slot 1; all pressed = slot 16). Footswitch 1 bypasses the
-effect. Each preset runs **one A2-Lite NAM** and optionally a cabinet IR.
-Footswitch 2 toggles the selected preset's IR, which starts enabled. LED 1
-shows effect/bypass state. LED 2 shows when an IR is loaded and enabled, and
-blinks when the input or output approaches clipping (≥ 0.98 full scale).
+The four toggle switches select bits 8, 4, 2, 1 (all off = position 1; all
+on = position 16). Footswitch 1 bypasses the effect. Each preset runs **one
+A2-Lite NAM** and optionally a cabinet IR. There are two firmware builds:
+
+| Build | FS2 | LED 2 | Presets |
+| --- | --- | --- | ---: |
+| `make` → `build/t3k_pedal.bin` | Toggles the selected cab IR, which starts enabled | IR state; flashes on clipping | 16 |
+| `make FS2_BANK=1` → `build/t3k_pedal_32.bin` | Toggles bit 16, selecting slots 1–16 or 17–32 | Upper bank selected; flashes on clipping | 32 |
+
+LED 1 shows effect/bypass state. In both builds, LED 2 flashes when the input
+or output approaches clipping (≥ 0.98 full scale). In the 32-slot build, a
+loaded cab IR stays enabled. A 16-slot bank remains usable with either build;
+FS2 cannot select an upper bank until a 32-slot bank is flashed.
 
 The 16 captures used for the original pedal setup and their source ZIP members
 are listed in [`tones/terrarium-16.json`](tones/terrarium-16.json). Downloaded
 captures and the compiled preset bank are kept locally; they are not included
-in this repository. The existing v2 bank format and `pack_models.py` support
-16 entries. This fork's web app also supports 16 entries; the hosted upstream
-app still builds four and would replace a 16-slot bank.
+in this repository. The v2 bank format, `pack_models.py`, and this fork's web
+app support both 16 and 32 entries. The hosted upstream app still builds four
+and would replace a Terrarium bank.
 
 | SW1–SW4 | Slot | Capture | Cab IR |
 | --- | ---: | --- | --- |
@@ -66,7 +73,7 @@ app still builds four and would replace a 16-slot bank.
 | 1111 | 16 | Marshall JTM50 | G12-65 IR |
 
 To replace one slot from the command line, start with a local copy of the
-16-slot bank image you last flashed. `swap_preset.py` copies the other 15 slots
+bank image you last flashed. `swap_preset.py` copies the other slots
 and writes a new bank. The source file is never overwritten. A `.nam` is converted to A2-Lite;
 this uses the web app's converter with Node.js 22.6+ (or `nam2namb` if installed).
 `.namb` is accepted directly. With no IR option, the replacement has no separate
@@ -82,7 +89,7 @@ python3 swap_preset.py current-bank.bin 15 "New head" head.nam \
 
 `--flash` writes the new bank at `0x90600000`; firmware is stored separately.
 For later swaps, use the latest output bank as the input. The tool requires an
-existing 16-slot bank file because the pedal's serial command reports only
+existing bank file because the pedal's serial command reports only
 names and model IDs, not the complete NAM and IR data.
 See the [Terrarium command line guide](docs/terrarium-cli.md) for setup,
 single-slot swaps, full-bank builds, flashing, and verification.
@@ -101,7 +108,7 @@ NeuralAmpModelerCore's at float32 rounding level (max abs error 2.4e-7, ESR −1
 | `libDaisy/` | Electrosmith libDaisy (submodule, pinned to a release) |
 | `embedded/` | A2-Lite engine and `.namb` reader (submodule) |
 | `daisyConvol/` | VZtec's partitioned convolver for cab IRs (submodule, pinned to v0.1.0) |
-| `app/` | Local-file Terrarium bank editor with 16 slots and WebUSB flashing — see [`app/README.md`](app/README.md) |
+| `app/` | Terrarium bank editor with 16 or 32 slots and WebUSB flashing — see [`app/README.md`](app/README.md) |
 | `swap_preset.py`, `pack_models.py`, `convert_ir.py`, `pydfu.py` | Command-line preset tools and flasher |
 | `hardware/` | KiCad project, Gerbers, BOM, enclosure drill/print files, 3D models, renders — see [`hardware/README.md`](hardware/README.md) |
 | `docs/images/` | Images used in this README |
@@ -253,6 +260,10 @@ upstream firmware, so use this project's build for the Terrarium.
 2. Tap **RESET**. While the bootloader LED is breathing (tap **BOOT** once to make it wait indefinitely), run
    `make program-dfu`.
 
+For the 32-slot build, run `make FS2_BANK=1` and
+`make FS2_BANK=1 program-dfu` instead. The two builds produce separate
+firmware files; switching modes does not change the preset bank.
+
 Once the firmware is running, you don't need the buttons: `make program-dfu PORT=/dev/cu.usbmodemXXXX` sends a reset
 command over USB serial and the pedal reboots into the bootloader by itself. The companion app and `pack_models.py
 --port` use the same trigger.
@@ -263,7 +274,7 @@ Presets live in a separate QSPI flash region at `0x90600000`, independent of the
 change tones, never the firmware.
 
 For this Terrarium version, use the local [web app](app/README.md) to import a
-16-slot bank, edit one slot, and download or flash the rebuilt image. Run it
+16- or 32-slot bank, edit one slot, and download or flash the rebuilt image. Run it
 with `cd app && npm ci && npm run dev`, then open `http://localhost:3001` in
 Chrome or Edge. It accepts local `.nam`, `.namb`, and cab IR `.wav` files,
 including those stored in ZIP archives. It also selects A2 captures and IRs
@@ -290,7 +301,9 @@ python3 pack_models.py --list model_bank.bin
 python3 pack_models.py --dump --port /dev/cu.usbmodemXXXX   # what's on the pedal right now
 ```
 
-For the Terrarium, supply exactly 16 entries and use one NAM per entry; the
+For the Terrarium, supply 16 or 32 entries and use one NAM per entry; the
+32-slot firmware can use either bank size, while the default firmware reaches
+only the first 16 slots. The
 three-entry command above only illustrates the packer's argument format.
 
 Each argument is `NAME:NAM[:NAM2|IR]`; the second block is a capture (`.nam`/`.namb`) or an IR (`.wav`), told

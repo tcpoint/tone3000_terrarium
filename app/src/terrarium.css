@@ -59,6 +59,8 @@
 .terrarium-switch span:last-child { color: var(--subtle); font-size: 10px; }
 .terrarium-switch.on { border-color: var(--yellow); color: var(--yellow); }
 .terrarium-switch.on span:last-child { color: var(--yellow); }
+.terrarium-bank-switch { width: 100%; flex-direction: row; justify-content: space-between; margin-bottom: 8px; }
+.terrarium-bank-switch strong { font-size: 14px; }
 .terrarium-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
